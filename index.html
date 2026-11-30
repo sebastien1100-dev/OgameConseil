@@ -55,7 +55,7 @@ input,select,textarea{font:16px "IBM Plex Sans",sans-serif;width:100%;padding:4p
 td input{width:5.5em;text-align:right}
 textarea{min-height:80px;font-size:13px}
 input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
-button.b{font:600 13px "IBM Plex Sans",sans-serif;min-height:36px;padding:0 12px;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer}
+.b{font:600 13px "IBM Plex Sans",sans-serif;min-height:36px;padding:0 12px;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer}
 button.pri{background:var(--acc);border-color:var(--acc);color:#1a0d06}
 .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px}
 .g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px}
@@ -80,7 +80,7 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#1a0d06}
     <button data-v="facilities">Installations</button>
     <button data-v="research">Recherche</button>
     <button data-v="arrivals">Arrivages</button>
-    <button data-v="save">Sauvegarde</button>
+    <button data-v="save">Sauvegarde Drive</button>
   </nav>
 
   <main>
@@ -149,11 +149,21 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#1a0d06}
     </section>
 
     <section class="view" id="v-save">
-      <div class="card"><h2>Sauvegarde et autres appareils</h2>
-        <p class="small" style="margin-top:0">Tes données restent dans ce navigateur. Pour les retrouver sur un autre appareil : copie le code, colle-le là-bas, puis Importer.</p>
-        <textarea id="io" spellcheck="false" aria-label="Code de sauvegarde"></textarea>
-        <div class="acts"><button class="b" id="copy">Copier</button><button class="b" id="imp">Importer</button><button class="b" id="reset">Revenir à l'exemple</button></div>
+      <div class="card"><h2>Sauvegarde Google Drive</h2>
+        <p class="small" style="margin-top:0">Avec Google Drive pour ordinateur installé sur ton PC et ton Mac, enregistre ta sauvegarde dans ton dossier Google Drive : elle est synchronisée entre les deux.</p>
+        <div id="fsBox">
+          <p style="margin:8px 0 4px"><b>Fichier lié</b> <span class="small" id="fsState">aucun</span></p>
+          <p class="small" style="margin:0">Choisis une fois un fichier dans ton dossier Google Drive : chaque modification y est enregistrée automatiquement. À l'ouverture de la page, clique sur « Reprendre » pour charger la dernière version.</p>
+          <div class="acts"><button class="b pri" id="fsLink">Lier un fichier</button><button class="b" id="fsLoad">Reprendre depuis le fichier lié</button></div>
+        </div>
+        <p style="margin:14px 0 4px"><b>Fichier manuel</b></p>
+        <p class="small" style="margin:0">Fonctionne sur tous les navigateurs, Safari compris : télécharge le fichier dans ton dossier Google Drive, puis ouvre-le sur l'autre ordinateur.</p>
+        <div class="acts"><button class="b" id="dl">Télécharger la sauvegarde</button><label class="b" for="up" style="display:inline-flex;align-items:center;color:var(--ink);font-size:13px;cursor:pointer">Ouvrir un fichier de sauvegarde</label><input id="up" type="file" accept=".json,application/json" hidden></div>
         <div class="msg" id="msg"></div>
+        <details style="margin-top:12px"><summary class="small">Code texte (copier-coller)</summary>
+          <textarea id="io" spellcheck="false" aria-label="Code de sauvegarde" style="margin-top:6px"></textarea>
+          <div class="acts"><button class="b" id="copy">Copier</button><button class="b" id="imp">Importer</button><button class="b" id="reset">Revenir à l'exemple</button></div>
+        </details>
       </div>
     </section>
   </main>
@@ -341,7 +351,7 @@ function renderPlanets(){
   $('plist').innerHTML=S.planets.map(p=>{const e=energy(p);return `<button class="pl${p.id===cur().id?' on':''}" data-p="${esc(p.id)}">${esc(p.name)}<small>${esc(p.coords||'—')}${e.net<0?' · <span class="warn">énergie</span>':''}</small></button>`}).join('');
 }
 function renderAll(){absorbArrivals();renderRes();renderPlanets();renderOverview();renderBuild();renderResearch();renderArr();$('io').value=JSON.stringify({settings:S.settings,planets:S.planets,cur:S.cur})}
-const touched=()=>{S.sample=false;save()};
+const touched=()=>{S.sample=false;save();queueFs()};
 
 // ---- événements ----
 document.querySelector('nav').addEventListener('click',e=>{const v=e.target.dataset.v;if(!v)return;view=v;
@@ -367,10 +377,34 @@ $('addArr').addEventListener('click',()=>{
 $('arrT').addEventListener('click',e=>{const id=e.target.dataset.da;if(!id)return;const p=cur();p.arr=p.arr.filter(a=>a.id!==id);touched();renderAll()});
 const say=t=>{$('msg').textContent=t;setTimeout(()=>{$('msg').textContent=''},4000)};
 $('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('io').value);say('Code copié.')}catch(e){$('io').select();say('Sélectionne le texte et copie-le.')}});
-$('imp').addEventListener('click',()=>{
-  try{const d=JSON.parse($('io').value);if(!d.settings||!Array.isArray(d.planets)||!d.planets.length)throw 0;
-    S={settings:{...sample().settings,...d.settings},planets:d.planets.map((p,i)=>({...blank('Planète',i),...p,id:String(p.id||'p'+i).replace(/[^\w-]/g,'')})),sample:false};
-    S.cur=S.planets.some(p=>p.id===d.cur)?d.cur:S.planets[0].id;save();renderAll();say('Données importées.')}catch(e){say('Code invalide : vérifie que tu as tout collé.')}});
+function loadData(d){
+  if(!d||!d.settings||!Array.isArray(d.planets)||!d.planets.length)throw 0;
+  S={settings:{...sample().settings,...d.settings},planets:d.planets.map((p,i)=>({...blank('Planète',i),...p,id:String(p.id||'p'+i).replace(/[^\w-]/g,'')})),sample:false};
+  S.cur=S.planets.some(p=>p.id===d.cur)?d.cur:S.planets[0].id;save();renderAll();
+}
+const dataStr=()=>JSON.stringify({app:'ogameconseil',savedAt:new Date().toISOString(),settings:S.settings,planets:S.planets,cur:S.cur},null,1);
+$('imp').addEventListener('click',()=>{try{loadData(JSON.parse($('io').value));say('Données importées.')}catch(e){say('Code invalide : vérifie que tu as tout collé.')}});
+$('dl').addEventListener('click',()=>{const u=URL.createObjectURL(new Blob([dataStr()],{type:'application/json'})),a=document.createElement('a');
+  a.href=u;a.download='ogameconseil-sauvegarde.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);say('Fichier téléchargé : range-le dans ton dossier Google Drive.')});
+$('up').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{loadData(JSON.parse(await f.text()));say('Sauvegarde chargée ('+f.name+').')}catch(err){say('Ce fichier n’est pas une sauvegarde valide.')}e.target.value=''});
+
+// fichier lié (Chrome / Edge) : enregistrement automatique
+const FS='showSaveFilePicker' in window;let fh=null,fsTimer=null;
+const idb=(mode,fn)=>new Promise((res,rej)=>{const r=indexedDB.open('ogameconseil',1);r.onupgradeneeded=()=>r.result.createObjectStore('h');
+  r.onsuccess=()=>{const tx=r.result.transaction('h',mode),q=fn(tx.objectStore('h'));tx.oncomplete=()=>res(q&&q.result);tx.onerror=()=>rej(tx.error)};r.onerror=()=>rej(r.error)});
+const fsShow=t=>{$('fsState').textContent=t};
+async function perm(h,ask){const o={mode:'readwrite'};if(await h.queryPermission(o)==='granted')return true;return ask&&await h.requestPermission(o)==='granted'}
+async function writeFs(){if(!fh)return;try{if(!await perm(fh,false)){fsShow(fh.name+' · clique sur Reprendre pour réactiver l’enregistrement');return}
+  const w=await fh.createWritable();await w.write(dataStr());await w.close();fsShow(fh.name+' · enregistré à '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}))}catch(e){fsShow('Échec de l’enregistrement dans '+fh.name)}}
+function queueFs(){if(!fh)return;clearTimeout(fsTimer);fsTimer=setTimeout(writeFs,1500)}
+if(!FS){$('fsBox').innerHTML='<p class="small" style="margin:8px 0 0">L’enregistrement automatique dans un fichier n’existe que sur Chrome et Edge. Sur ce navigateur, utilise le fichier manuel ci-dessous.</p>'}
+else{
+  idb('readonly',st=>st.get('file')).then(h=>{if(h){fh=h;fsShow(h.name+' · clique sur Reprendre pour charger la dernière version')}}).catch(()=>{});
+  $('fsLink').addEventListener('click',async()=>{try{const h=await window.showSaveFilePicker({suggestedName:'ogameconseil-sauvegarde.json',types:[{description:'Sauvegarde OGame Conseil',accept:{'application/json':['.json']}}]});
+    fh=h;await idb('readwrite',st=>st.put(h,'file'));await writeFs();say('Fichier lié : chaque modification y sera enregistrée.')}catch(e){if(e.name!=='AbortError')say('Impossible de lier ce fichier.')}});
+  $('fsLoad').addEventListener('click',async()=>{if(!fh)return say('Lie d’abord un fichier.');try{if(!await perm(fh,true))return say('Accès au fichier refusé.');
+    const t=await (await fh.getFile()).text();if(t.trim()){loadData(JSON.parse(t));say('Dernière version chargée depuis '+fh.name+'.')}fsShow(fh.name+' · actif')}catch(e){say('Lecture impossible : le fichier est peut-être encore en cours de synchronisation.')}});
+}
 $('reset').addEventListener('click',e=>{if(e.target.dataset.sure!=='1'){e.target.dataset.sure='1';e.target.textContent='Sûr ? Tes données seront remplacées';return}
   S=sample();save();e.target.dataset.sure='';e.target.textContent='Revenir à l’exemple';renderAll()});
 
