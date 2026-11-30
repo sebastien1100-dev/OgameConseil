@@ -1,12 +1,12 @@
 # Conseiller Mineur OGame
 
-Outil web qui calcule la prochaine amélioration la plus rentable pour un compte mineur (classe Collecteur).
+Interface épurée façon OGame qui calcule le plan de construction optimal d'un compte mineur (classe Collecteur), à partir des stocks actuels, de la production et des ressources à venir.
 Il ne fait que conseiller : toutes les actions se font à la main dans le jeu, conformément aux règles de Gameforge.
 
 ## Fonctions
-- Prochain ordre : l'amélioration qui se rentabilise le plus vite (mines, énergie, technologie Plasma)
-- File des 10 meilleures améliorations avec coût, gain par jour, temps de rentabilité et durée
-- Production totale et bilan d'énergie par planète
+- Barre de ressources en direct (stocks qui montent selon la production, plafond des hangars, énergie)
+- Plan optimal : les 8 prochaines actions avec l'heure de lancement, selon les stocks, la production et les arrivages
+- Pages Ressources, Installations, Recherche et Arrivages, plusieurs planètes
 - Sauvegarde dans le navigateur, et code d'export / import pour passer d'un appareil à l'autre
 
 ## Mise en ligne avec GitHub Pages

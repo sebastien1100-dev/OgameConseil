@@ -3,260 +3,380 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Conseiller Mineur OGame</title>
+<title>OGame Conseil</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE: console sobre, chiffres d'abord
-   IDEA: le tableau de bord d'un poste de commandement minier
-   PICTURE: la ligne "Prochain ordre" et les jauges de production
+/* VOICE: console de jeu sobre, chiffres d'abord
+   IDEA: l'interface d'un jeu de stratégie spatiale, épurée : barre de ressources, menu, planètes
+   PICTURE: la barre de ressources en direct et la frise du plan optimal
    COLOUR and TYPE: nuit spatiale, métal argent, cristal bleu, deutérium turquoise, accent corail ; Chakra Petch + IBM Plex Sans
-   LAYOUT: compact, tout visible : ordre + production + réglages en tête, file, tableau des planètes */
-:root{color-scheme:dark;--bg:#0c0f1d;--panel:#141a30;--line:#262f52;--ink:#e8ecf6;--mute:#98a2c3;--m:#c7cdd8;--c:#6cc6ff;--d:#45dcb4;--acc:#ff8a5b;--bad:#ff6b7a}
-:root[data-theme=light]{color-scheme:light;--bg:#eef1f8;--panel:#fff;--line:#d5dbea;--ink:#121733;--mute:#566087;--m:#6b7486;--c:#1f8ad6;--d:#0f9e7b;--acc:#d9551f;--bad:#c9303f}
+   LAYOUT: barre de ressources en haut, menu à gauche, contenu au centre, planètes à droite */
+:root{color-scheme:dark;--bg:#0a0d19;--panel:#121729;--panel2:#181f37;--line:#252d4d;--ink:#e6eaf5;--mute:#8f99bb;--m:#c7cdd8;--c:#6cc6ff;--d:#45dcb4;--e:#ffd36b;--acc:#ff8a5b;--bad:#ff6b7a;--ok:#45dcb4}
+:root[data-theme=light]{color-scheme:light;--bg:#eceff7;--panel:#fff;--panel2:#f4f6fb;--line:#d5dbea;--ink:#121733;--mute:#566087;--m:#5f6878;--c:#1a7fcc;--d:#0c9474;--e:#b07800;--acc:#d9551f;--bad:#c9303f;--ok:#0c9474}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
-h1,h2{font-family:"Chakra Petch",sans-serif;line-height:1.1;margin:0}
-h1{font-size:20px}h2{font-size:15px;margin-bottom:8px;color:var(--mute);font-weight:500}
-.wrap{max-width:1400px;margin:0 auto;padding:10px max(2vw,10px) 24px;display:grid;gap:10px}
-.bar0{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
-.top{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);gap:10px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
-.k{color:var(--acc);font-weight:600;font-size:13px}
-.order h3{font:700 22px/1.1 "Chakra Petch",sans-serif;margin:4px 0 2px}
-.where{color:var(--mute);font-size:13px}
-.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
-.facts b{display:block;font:700 17px "Chakra Petch",sans-serif;white-space:nowrap}
-.facts span{font-size:12px;color:var(--mute)}
-.cost{display:flex;flex-wrap:wrap;gap:12px;margin-top:6px;font-size:13px;font-variant-numeric:tabular-nums}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle}
+h1,h2,h3{font-family:"Chakra Petch",sans-serif;line-height:1.1;margin:0}
+h2{font-size:18px;margin-bottom:10px}
+.res{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);display:grid;grid-template-columns:auto repeat(4,minmax(0,1fr));gap:4px 14px;padding:8px max(2vw,10px);align-items:center}
+.logo{font:700 17px "Chakra Petch",sans-serif;color:var(--acc);white-space:nowrap}
+.r .t{font-size:11px;color:var(--mute);display:flex;justify-content:space-between;gap:6px}
+.r b{display:block;font:700 17px "Chakra Petch",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.r .cap{height:3px;background:var(--line);border-radius:2px;margin-top:3px;overflow:hidden}.r .cap i{display:block;height:100%}
+.full b{color:var(--bad)}
+.app{display:grid;grid-template-columns:170px minmax(0,1fr) 210px;gap:12px;max-width:1440px;margin:0 auto;padding:12px max(2vw,10px) 30px;align-items:start}
+nav,aside{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px;position:sticky;top:70px}
+nav button{display:block;width:100%;text-align:left;border:0;background:none;color:var(--mute);padding:0 10px;min-height:38px;border-radius:7px;font:500 14px "IBM Plex Sans",sans-serif;cursor:pointer}
+nav button[aria-current=page]{background:var(--panel2);color:var(--ink);box-shadow:inset 3px 0 0 var(--acc)}
+aside h3{font-size:13px;color:var(--mute);font-weight:500;padding:6px 8px}
+.pl{display:block;width:100%;text-align:left;border:1px solid transparent;background:none;color:var(--ink);padding:6px 8px;border-radius:7px;cursor:pointer;font:14px "IBM Plex Sans",sans-serif;min-height:44px}
+.pl small{display:block;color:var(--mute);font-size:12px}
+.pl.on{background:var(--panel2);border-color:var(--line)}
+.pl .warn{color:var(--bad)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+.now{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--panel2)}
+.now .k{font-size:12px;font-weight:600;color:var(--acc)}
+.now h3{font-size:24px;margin:3px 0}
+.now .when{font:700 26px "Chakra Petch",sans-serif;text-align:right;white-space:nowrap}
+.now .when small{display:block;font:12px "IBM Plex Sans",sans-serif;color:var(--mute)}
+.go{color:var(--ok)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
 .dm{background:var(--m)}.dc{background:var(--c)}.dd{background:var(--d)}
-.gauge{margin:6px 0}
-.gauge .row{display:flex;justify-content:space-between;gap:8px;font-size:13px}
-.gauge .row b{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
-.bar{height:6px;border-radius:4px;background:var(--line);margin-top:3px;overflow:hidden}
-.bar i{display:block;height:100%;border-radius:4px}
-.energy{font-size:12px;color:var(--mute);margin-top:6px}
-.neg{color:var(--bad);font-weight:600}
+.costs{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;font-variant-numeric:tabular-nums;color:var(--mute)}
+.costs .lack{color:var(--bad)}
 table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
 th{font-size:12px;color:var(--mute);font-weight:500;white-space:nowrap}
 td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-.rank{font:700 14px "Chakra Petch",sans-serif;color:var(--acc)}
-tr.first{background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.tl td:first-child{font:600 13px "Chakra Petch",sans-serif;white-space:nowrap}
 .small{font-size:12px;color:var(--mute)}
-.sg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px}
 label{font-size:12px;color:var(--mute);display:block}
-input,select,textarea{font:16px "IBM Plex Sans",sans-serif;width:100%;padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:34px}
-#pt input{width:4.2em;text-align:right;padding:4px}
-#pt input[type=text]{width:8em;text-align:left}
-#pt input.co{width:6.5em}
-textarea{min-height:70px;font-size:13px}
+input,select,textarea{font:16px "IBM Plex Sans",sans-serif;width:100%;padding:4px 7px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:36px}
+td input{width:5.5em;text-align:right}
+textarea{min-height:80px;font-size:13px}
 input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
-button{font:600 13px "IBM Plex Sans",sans-serif;min-height:34px;padding:0 12px;border-radius:7px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.b{font:600 13px "IBM Plex Sans",sans-serif;min-height:36px;padding:0 12px;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer}
 button.pri{background:var(--acc);border-color:var(--acc);color:#1a0d06}
-button.x{min-height:30px;padding:0 8px;color:var(--mute)}
-.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-details summary{cursor:pointer;color:var(--mute);font-size:13px;min-height:28px}
-.tips{margin:6px 0 0;padding-left:18px;font-size:13px}.tips li{margin:3px 0}
-.msg{font-size:12px;color:var(--d);min-height:16px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px}
+.g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.msg{font-size:12px;color:var(--ok);min-height:16px;margin-top:6px}
 .scroll{overflow-x:auto}
-.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
-@media(max-width:1000px){.top{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.top .set{grid-column:span 2}.set .sg{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:640px){.top,.two{grid-template-columns:minmax(0,1fr)}.top .set{grid-column:auto}.set .sg{grid-template-columns:repeat(2,minmax(0,1fr))}
-.stack thead{display:none}.stack tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 8px;padding-block:6px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:1px 4px;text-align:left!important}.stack td:first-child{display:none}.stack td:nth-child(2){grid-column:1/-1;font-weight:600}.stack td::before{content:attr(data-l);display:block;color:var(--mute);font-size:11px;font-weight:400}.stack td:nth-child(2)::before{content:none}}
+.neg{color:var(--bad)}
+.view{display:none}.view.on{display:block}
+@media(max-width:1000px){.app{grid-template-columns:150px minmax(0,1fr)}aside{grid-column:1/-1;grid-row:1;position:static;display:flex;gap:6px;overflow-x:auto;padding:6px}aside h3{display:none}.pl{flex:none;width:auto;min-width:130px}}
+@media(max-width:700px){.res{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 8px}.logo{grid-column:1/-1;font-size:14px}.r b{font-size:14px}.r .t span:last-child{display:none}
+.app{grid-template-columns:minmax(0,1fr)}nav{position:static;display:flex;overflow-x:auto;gap:4px}nav button{flex:none;width:auto;white-space:nowrap}nav button[aria-current=page]{box-shadow:inset 0 -3px 0 var(--acc)}
+.now{grid-template-columns:minmax(0,1fr)}.now .when{text-align:left}.g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tl thead{display:none}.tl tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 8px;padding:6px 0;border-bottom:1px solid var(--line)}.tl td{border:0;padding:1px 2px;text-align:left!important}.tl td:nth-child(2){grid-column:2/-1;font-weight:600}.tl td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--mute);font-weight:400}}
 </style>
-<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<div class="wrap">
-  <div class="bar0"><h1>Conseiller Mineur OGame</h1><span class="small">Conseils uniquement · tu fais les clics dans le jeu</span></div>
-  <div class="top">
-    <section class="card order" id="order" aria-live="polite"></section>
-    <section class="card" id="prod"></section>
-    <section class="card set"><h2>Compte</h2>
-      <div class="sg">
-        <div><label for="s-cls">Classe</label><select id="s-cls" data-s="cls"><option value="collector">Collecteur</option><option value="general">Général</option><option value="discoverer">Explorateur</option></select></div>
-        <div><label for="s-speed">Vitesse éco</label><input id="s-speed" data-s="speed" type="number" min="1" max="10" inputmode="numeric"></div>
-        <div><label for="s-plasma">Plasma</label><input id="s-plasma" data-s="plasma" type="number" min="0" inputmode="numeric"></div>
-        <div><label for="s-energy">Techno Énergie</label><input id="s-energy" data-s="energyTech" type="number" min="0" inputmode="numeric"></div>
-        <div><label for="s-lab">Labo</label><input id="s-lab" data-s="lab" type="number" min="0" inputmode="numeric"></div>
-        <div><label for="s-ratio">Taux M:C:D</label><input id="s-ratio" data-s="ratio" type="text" placeholder="3:2:1"></div>
+<header class="res" id="res"></header>
+<div class="app">
+  <nav aria-label="Menu">
+    <button data-v="overview" aria-current="page">Vue d'ensemble</button>
+    <button data-v="resources">Ressources</button>
+    <button data-v="facilities">Installations</button>
+    <button data-v="research">Recherche</button>
+    <button data-v="arrivals">Arrivages</button>
+    <button data-v="save">Sauvegarde</button>
+  </nav>
+
+  <main>
+    <section class="view on" id="v-overview">
+      <div class="card now" id="nowCard" aria-live="polite"></div>
+      <div class="card"><h2>Plan optimal</h2>
+        <div class="scroll"><table class="tl" id="plan"><thead><tr><th>Lancer</th><th>Action</th><th class="n">Fin</th><th class="n">Coût</th><th class="n">Gain/j</th><th class="n">Rentable en</th></tr></thead><tbody></tbody></table></div>
+        <p class="small" style="margin:8px 0 0">Calculé avec tes stocks actuels, ta production et tes arrivages. À chaque étape, l'outil choisit l'action qui sera rentabilisée le plus tôt, attente comprise. Une construction à la fois par planète, une recherche à la fois.</p>
       </div>
     </section>
-  </div>
 
-  <section class="card"><h2>Améliorations, de la plus rentable à la moins rentable</h2>
-    <div class="scroll"><table class="stack" id="recs"><thead><tr><th>#</th><th>Action</th><th>Planète</th><th class="n">Coût éq. M</th><th class="n">Gain/j</th><th class="n">Rentable en</th><th class="n">Durée</th></tr></thead><tbody></tbody></table></div>
-    <p class="small" style="margin:6px 0 0">Coût et gain en équivalent métal au taux choisi. Si l'énergie manque, le coût inclut la solution la moins chère (solaire ou satellites).</p>
-  </section>
+    <section class="view" id="v-resources">
+      <div class="card"><h2>Stocks de la planète</h2>
+        <div class="g3">
+          <div><label for="st-m">Métal</label><input id="st-m" data-st="m" type="number" min="0" inputmode="numeric"></div>
+          <div><label for="st-c">Cristal</label><input id="st-c" data-st="c" type="number" min="0" inputmode="numeric"></div>
+          <div><label for="st-d">Deutérium</label><input id="st-d" data-st="d" type="number" min="0" inputmode="numeric"></div>
+        </div>
+        <p class="small" style="margin:8px 0 0" id="stInfo"></p>
+      </div>
+      <div class="card"><h2>Bâtiments de ressources</h2>
+        <div class="scroll"><table id="bRes"><thead><tr><th>Bâtiment</th><th class="n">Niveau</th><th class="n">Prochain niveau</th><th class="n">Rentable en</th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </section>
 
-  <section class="card"><h2>Planètes</h2>
-    <div class="scroll"><table id="pt"><thead><tr><th>Nom</th><th>Coord.</th><th class="n">T° max</th><th class="n">Métal</th><th class="n">Cristal</th><th class="n">Deut</th><th class="n">Solaire</th><th class="n">Fusion</th><th class="n">Sat.</th><th class="n">Foreuses</th><th class="n">Robots</th><th class="n">Nanites</th><th class="n">Prod/h M · C · D</th><th class="n">Énergie</th><th></th></tr></thead><tbody></tbody></table></div>
-    <div class="acts"><button class="pri" id="addPl">+ Planète</button></div>
-  </section>
+    <section class="view" id="v-facilities">
+      <div class="card"><h2>Installations</h2>
+        <div class="scroll"><table id="bFac"><thead><tr><th>Installation</th><th class="n">Niveau</th><th class="n">Prochain niveau</th></tr></thead><tbody></tbody></table></div>
+      </div>
+      <div class="card"><h2>Planète</h2>
+        <div class="g3">
+          <div><label for="pl-name">Nom</label><input id="pl-name" data-pf="name" type="text" maxlength="30"></div>
+          <div><label for="pl-coords">Coordonnées</label><input id="pl-coords" data-pf="coords" type="text" maxlength="12" placeholder="1:234:8"></div>
+          <div><label for="pl-temp">Température max (°C)</label><input id="pl-temp" data-pf="temp" type="number" inputmode="numeric"></div>
+        </div>
+        <div class="acts"><button class="b" id="delPl">Supprimer cette planète</button></div>
+      </div>
+    </section>
 
-  <div class="two">
-    <details class="card"><summary>Rappels du mineur</summary><ul class="tips" id="tips"></ul></details>
-    <details class="card"><summary>Sauvegarde / autres appareils</summary>
-      <p class="small">Données gardées dans ce navigateur. Copie le code, colle-le sur l'autre appareil, puis Importer.</p>
-      <textarea id="io" spellcheck="false" aria-label="Code de sauvegarde"></textarea>
-      <div class="acts"><button id="copy">Copier</button><button id="imp">Importer</button><button id="reset" class="x">Revenir à l'exemple</button></div>
-      <div class="msg" id="msg"></div>
-    </details>
-  </div>
+    <section class="view" id="v-research">
+      <div class="card"><h2>Compte et recherches</h2>
+        <div class="g3">
+          <div><label for="s-cls">Classe</label><select id="s-cls" data-s="cls"><option value="collector">Collecteur</option><option value="general">Général</option><option value="discoverer">Explorateur</option></select></div>
+          <div><label for="s-speed">Vitesse éco</label><input id="s-speed" data-s="speed" type="number" min="1" max="10" inputmode="numeric"></div>
+          <div><label for="s-ratio">Taux d'échange M:C:D</label><input id="s-ratio" data-s="ratio" type="text"></div>
+          <div><label for="s-plasma">Technologie Plasma</label><input id="s-plasma" data-s="plasma" type="number" min="0" inputmode="numeric"></div>
+          <div><label for="s-energy">Technologie Énergie</label><input id="s-energy" data-s="energyTech" type="number" min="0" inputmode="numeric"></div>
+          <div><label for="s-lab">Laboratoire</label><input id="s-lab" data-s="lab" type="number" min="0" inputmode="numeric"></div>
+        </div>
+        <p class="small" style="margin:10px 0 0" id="plasmaInfo"></p>
+      </div>
+    </section>
+
+    <section class="view" id="v-arrivals">
+      <div class="card"><h2>Ressources à venir sur cette planète</h2>
+        <p class="small" style="margin-top:0">Retours de raid, transports, expéditions : indique ce qui arrive et dans combien de temps.</p>
+        <div class="g4">
+          <div><label for="a-m">Métal</label><input id="a-m" type="number" min="0" inputmode="numeric"></div>
+          <div><label for="a-c">Cristal</label><input id="a-c" type="number" min="0" inputmode="numeric"></div>
+          <div><label for="a-d">Deutérium</label><input id="a-d" type="number" min="0" inputmode="numeric"></div>
+          <div><label for="a-h">Arrive dans (h:min)</label><input id="a-h" type="text" placeholder="1:30"></div>
+        </div>
+        <div class="acts"><button class="b pri" id="addArr">Ajouter l'arrivage</button></div>
+        <div class="scroll" style="margin-top:12px"><table id="arrT"><thead><tr><th>Arrivée</th><th class="n">Métal</th><th class="n">Cristal</th><th class="n">Deut</th><th></th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </section>
+
+    <section class="view" id="v-save">
+      <div class="card"><h2>Sauvegarde et autres appareils</h2>
+        <p class="small" style="margin-top:0">Tes données restent dans ce navigateur. Pour les retrouver sur un autre appareil : copie le code, colle-le là-bas, puis Importer.</p>
+        <textarea id="io" spellcheck="false" aria-label="Code de sauvegarde"></textarea>
+        <div class="acts"><button class="b" id="copy">Copier</button><button class="b" id="imp">Importer</button><button class="b" id="reset">Revenir à l'exemple</button></div>
+        <div class="msg" id="msg"></div>
+      </div>
+    </section>
+  </main>
+
+  <aside aria-label="Planètes"><h3>Planètes</h3><div id="plist" style="display:contents"></div>
+    <button class="pl" id="addPl" style="color:var(--acc)">+ Ajouter une planète</button></aside>
 </div>
 
 <script>
 {
-const KEY='ogame-conseiller-v1';
-const sample=()=>({settings:{cls:'collector',speed:1,plasma:2,energyTech:4,lab:4,ratio:'3:2:1'},
- planets:[{id:'p1',name:'Planète mère',coords:'1:234:8',temp:40,mm:12,cm:10,dm:6,solar:13,fusion:0,sats:0,crawlers:0,robot:4,nanite:0}],sample:true});
-let S;
-try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(!S||!S.planets)S=sample();
+const KEY='ogameconseil-v2';
+const blank=(n,i)=>({id:'p'+Date.now()+(i||''),name:n,coords:'',temp:40,mm:1,cm:1,dm:0,solar:1,fusion:0,sats:0,crawlers:0,robot:0,nanite:0,yard:0,sm:0,sc:0,sd:0,stock:{m:500,c:500,d:0},stockAt:Date.now(),arr:[]});
+const sample=()=>({settings:{cls:'collector',speed:1,plasma:2,energyTech:4,lab:4,ratio:'3:2:1'},cur:'p1',sample:true,
+ planets:[{...blank('Planète mère'),id:'p1',coords:'1:234:8',temp:40,mm:12,cm:10,dm:6,solar:14,robot:4,yard:2,sm:2,sc:1,sd:1,stock:{m:18000,c:7000,d:2500},
+  arr:[{id:'a1',m:12000,c:6000,d:0,at:Date.now()+90*60e3}]}]});
+let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!Array.isArray(S.planets)||!S.planets.length)S=sample();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>Math.max(0,Number(v)||0);
-const fmt=n=>Math.round(n).toLocaleString('fr-FR');
-const kfmt=n=>Math.abs(n)>=1e6?(n/1e6).toLocaleString('fr-FR',{maximumFractionDigits:2})+' M':Math.abs(n)>=1e4?Math.round(n/1e3).toLocaleString('fr-FR')+' k':fmt(n);
-const dur=h=>{if(!isFinite(h)||h<0)return '—';if(h<1)return Math.max(1,Math.round(h*60))+' min';if(h<48)return h.toLocaleString('fr-FR',{maximumFractionDigits:1})+' h';return (h/24).toLocaleString('fr-FR',{maximumFractionDigits:1})+' j'};
+const fmt=n=>Math.floor(n).toLocaleString('fr-FR');
+const kf=n=>Math.abs(n)>=1e6?(n/1e6).toLocaleString('fr-FR',{maximumFractionDigits:2})+' M':Math.abs(n)>=1e4?Math.round(n/1e3).toLocaleString('fr-FR')+' k':fmt(n);
+const dur=h=>{if(!isFinite(h))return '—';if(h<=0)return '0 min';const m=Math.round(h*60);if(m<60)return Math.max(1,m)+' min';if(h<48)return Math.floor(m/60)+' h '+String(m%60).padStart(2,'0');return (h/24).toLocaleString('fr-FR',{maximumFractionDigits:1})+' j'};
+const clock=ms=>{const d=new Date(ms),t=d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});return d.toDateString()===new Date().toDateString()?t:d.toLocaleDateString('fr-FR',{weekday:'short'})+' '+t};
+const cur=()=>S.planets.find(p=>p.id===S.cur)||S.planets[0];
 
+// ---- formules ----
 const F=L=>L*1.1**L;
 const ratio=()=>{const r=String(S.settings.ratio||'3:2:1').split(':').map(Number);return r.length===3&&r.every(x=>x>0)?r:[3,2,1]};
 const mse=(m,c,d)=>{const r=ratio();return m+c*r[0]/r[1]+d*r[0]/r[2]};
 const isCol=()=>S.settings.cls==='collector';
+const sp=()=>S.settings.speed||1;
 const satE=p=>Math.max(0,Math.floor((p.temp+140)/6));
-function energy(p){
-  const st=S.settings,b=isCol()?1.1:1;
-  const prod=(20*F(p.solar)+30*p.fusion*(1.05+0.01*st.energyTech)**p.fusion)*b+p.sats*satE(p);
-  const cr=Math.min(p.crawlers,maxCrawl(p));
-  const cons=10*F(p.mm)+10*F(p.cm)+20*F(p.dm)+50*cr;
-  return {prod,cons,net:prod-cons,factor:cons>0?Math.min(1,prod/cons):1};
-}
 const maxCrawl=p=>8*(p.mm+p.cm+p.dm);
-function production(p,plasma){
-  const st=S.settings,sp=st.speed||1,e=energy(p);
-  const cls=isCol()?0.25:0;
-  const crb=Math.min(0.5,Math.min(p.crawlers,maxCrawl(p))*0.0002*(isCol()?1.5:1));
-  const pl=plasma??st.plasma;
-  const m=sp*(30+30*F(p.mm)*e.factor*(1+pl*0.01+cls+crb));
-  const c=sp*(15+20*F(p.cm)*e.factor*(1+pl*0.0066+cls+crb));
-  const d=sp*(10*F(p.dm)*(1.44-0.004*p.temp)*e.factor*(1+pl*0.0033+cls+crb)-10*F(p.fusion));
-  return {m,c,d,e};
+const capOf=L=>5000*Math.floor(2.5*Math.exp(20*L/33));
+const caps=p=>[capOf(p.sm),capOf(p.sc),capOf(p.sd)];
+function energy(p){
+  const b=isCol()?1.1:1;
+  const prod=(20*F(p.solar)+30*p.fusion*(1.05+0.01*S.settings.energyTech)**p.fusion)*b+p.sats*satE(p);
+  const cons=10*F(p.mm)+10*F(p.cm)+20*F(p.dm)+50*Math.min(p.crawlers,maxCrawl(p));
+  return {prod,cons,net:prod-cons,f:cons>0?Math.min(1,prod/cons):1};
 }
-const cost={mm:L=>[60*1.5**L,15*1.5**L,0],cm:L=>[48*1.6**L,24*1.6**L,0],dm:L=>[225*1.5**L,75*1.5**L,0],solar:L=>[75*1.5**L,30*1.5**L,0],plasma:L=>[2000*2**L,4000*2**L,1000*2**L]};
-const names={mm:'Mine de métal',cm:'Mine de cristal',dm:'Synthétiseur de deutérium',solar:'Centrale solaire'};
-const btime=(c,p)=>(c[0]+c[1])/(2500*(1+p.robot)*2**p.nanite*(S.settings.speed||1));
-const rtime=c=>(c[0]+c[1])/(1000*(1+S.settings.lab)*(S.settings.speed||1));
+function prodOf(p,plasma){
+  const e=energy(p),cls=isCol()?0.25:0,pl=plasma??S.settings.plasma;
+  const crb=Math.min(0.5,Math.min(p.crawlers,maxCrawl(p))*0.0002*(isCol()?1.5:1));
+  return {m:sp()*(30+30*F(p.mm)*e.f*(1+pl*0.01+cls+crb)),
+    c:sp()*(15+20*F(p.cm)*e.f*(1+pl*0.0066+cls+crb)),
+    d:sp()*(10*F(p.dm)*(1.44-0.004*p.temp)*e.f*(1+pl*0.0033+cls+crb)-10*F(p.fusion)),e};
+}
+const pm=(p,pl)=>{const x=prodOf(p,pl);return mse(x.m,x.c,x.d)};
+const COST={mm:L=>[60*1.5**L,15*1.5**L,0],cm:L=>[48*1.6**L,24*1.6**L,0],dm:L=>[225*1.5**L,75*1.5**L,0],solar:L=>[75*1.5**L,30*1.5**L,0],
+ fusion:L=>[900*1.8**L,360*1.8**L,180*1.8**L],robot:L=>[400*2**L,120*2**L,200*2**L],nanite:L=>[1e6*2**L,5e5*2**L,1e5*2**L],yard:L=>[400*2**L,200*2**L,100*2**L],
+ sm:L=>[1000*2**L,0,0],sc:L=>[1000*2**L,500*2**L,0],sd:L=>[1000*2**L,1000*2**L,0],plasma:L=>[2000*2**L,4000*2**L,1000*2**L]};
+const NAME={mm:'Mine de métal',cm:'Mine de cristal',dm:'Synthétiseur de deutérium',solar:'Centrale solaire',fusion:'Centrale de fusion',sats:'Satellites solaires',crawlers:'Foreuses',
+ robot:'Usine de robots',nanite:'Usine de nanites',yard:'Chantier spatial',sm:'Hangar de métal',sc:'Hangar de cristal',sd:'Réservoir de deutérium'};
+const bTime=(c,p)=>(c[0]+c[1])/(2500*(1+p.robot)*2**p.nanite*sp());
+const rTime=c=>(c[0]+c[1])/(1000*(1+S.settings.lab)*sp());
 const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
-const pm=p=>{const x=production(p);return mse(x.m,x.c,x.d)};
 
-// cheapest way to bring energy back to >= 0 on planet q
+// stock actuel (production plafonnée par les hangars)
+function stockNow(p,t=Date.now()){
+  const x=prodOf(p),cp=caps(p),h=Math.max(0,(t-p.stockAt)/36e5),s=p.stock,pr=[x.m,x.c,x.d],k=['m','c','d'];
+  return k.map((r,i)=>s[r]>=cp[i]?s[r]:Math.max(0,Math.min(cp[i],s[r]+pr[i]*h)));
+}
+function absorbArrivals(){
+  let ch=false;const t=Date.now();
+  S.planets.forEach(p=>{const due=(p.arr||[]).filter(a=>a.at<=t);if(!due.length)return;
+    due.sort((a,b)=>a.at-b.at).forEach(a=>{const s=stockNow(p,a.at);p.stock={m:s[0]+a.m,c:s[1]+a.c,d:s[2]+a.d};p.stockAt=a.at});
+    p.arr=p.arr.filter(a=>a.at>t);ch=true});
+  if(ch)save();return ch;
+}
+
+// améliorations d'énergie et de hangars nécessaires
 function energyFix(q){
-  let deficit=-energy(q).net;if(deficit<=0)return {c:[0,0,0],label:'',q};
-  const a={...q};let ca=[0,0,0],n=0;
-  while(energy(a).net<0&&n<15){ca=add(ca,cost.solar(a.solar));a.solar++;n++}
-  const per=satE(q);let best={c:ca,label:`+ centrale solaire ${a.solar}`,q:a};
-  if(per>0){const k=Math.ceil(deficit/per),cs=[0,2000*k,500*k];
-    if(mse(...cs)<mse(...ca)||n>=15)best={c:cs,label:`+ ${k} satellite${k>1?'s':''} solaire${k>1?'s':''}`,q:{...q,sats:q.sats+k}}}
+  const def=-energy(q).net;if(def<=0)return {c:[0,0,0],label:'',q,t:0};
+  const a={...q};let ca=[0,0,0],n=0,ta=0;
+  while(energy(a).net<0&&n<15){const c=COST.solar(a.solar);ca=add(ca,c);ta+=bTime(c,a);a.solar++;n++}
+  let best={c:ca,label:'+ Centrale solaire '+a.solar,q:a,t:ta};
+  const per=satE(q);
+  if(per>0){const k=Math.ceil(def/per),cs=[0,2000*k,500*k];
+    if(mse(...cs)<mse(...ca)||n>=15)best={c:cs,label:`+ ${k} satellite${k>1?'s':''}`,q:{...q,sats:q.sats+k},t:k*2500/(2500*(1+q.yard)*2**q.nanite*sp())}}
   return best;
 }
-function recommendations(){
-  const out=[];
-  S.planets.forEach(p=>{
-    const base=pm(p);
-    ['mm','cm','dm'].forEach(k=>{
-      const c0=cost[k](p[k]);let q={...p,[k]:p[k]+1};
-      const fix=energyFix(q);const total=add(c0,fix.c);
-      const gain=pm(fix.q)-base;if(gain<=0)return;
-      out.push({act:`${names[k]} niveau ${p[k]+1}`,extra:fix.label,pl:p,c:total,cm:mse(...total),gain,pay:mse(...total)/gain,time:btime(c0,p)});
-    });
-    if(energy(p).net<0){const fix=energyFix(p),g=pm(fix.q)-base;
-      if(g>0)out.push({act:'Rétablir l’énergie',extra:fix.label.replace('+ ',''),pl:p,c:fix.c,cm:mse(...fix.c),gain:g,pay:mse(...fix.c)/g,time:btime(fix.c,p),urgent:true})}
+function storageFix(q,c){
+  let extra=[0,0,0],lab=[],t=0,r={...q};
+  ['sm','sc','sd'].forEach((k,i)=>{let n=0;while(capOf(r[k])<c[i]&&n<20){const cc=COST[k](r[k]);extra=add(extra,cc);t+=bTime(cc,r);r[k]++;n++}if(n)lab.push('+ '+NAME[k]+' '+r[k])});
+  return {c:extra,label:lab.join(' '),q:r,t};
+}
+
+// candidats pour une planète (état p, plasma pl)
+function candidates(p,pl){
+  const out=[],base=pm(p,pl);
+  ['mm','cm','dm'].forEach(k=>{
+    const c0=COST[k](p[k]);let q={...p,[k]:p[k]+1};
+    const ef=energyFix(q);let tot=add(c0,ef.c);
+    const sf=storageFix(ef.q,tot);tot=add(tot,sf.c);
+    const gain=pm(sf.q,pl)-base;if(gain<=0)return;
+    out.push({kind:'b',key:k,act:NAME[k]+' '+(p[k]+1),extra:[ef.label,sf.label].filter(Boolean).join(' '),c:tot,gain,time:bTime(c0,p)+ef.t+sf.t,q:sf.q});
   });
-  const pc=cost.plasma(S.settings.plasma);
-  const g=S.planets.reduce((s,p)=>{const a=production(p),b=production(p,S.settings.plasma+1);return s+mse(b.m,b.c,b.d)-mse(a.m,a.c,a.d)},0);
-  if(g>0)out.push({act:`Technologie Plasma niveau ${S.settings.plasma+1}`,extra:'recherche, toutes planètes',pl:null,c:pc,cm:mse(...pc),gain:g,pay:mse(...pc)/g,time:rtime(pc)});
-  return out.sort((a,b)=>(b.urgent?1:0)-(a.urgent?1:0)||a.pay-b.pay);
+  if(energy(p).net<0){const ef=energyFix(p),g=pm(ef.q,pl)-base;if(g>0)out.push({kind:'b',key:'energy',act:'Rétablir l’énergie',extra:ef.label.replace('+ ',''),c:ef.c,gain:g,time:ef.t,q:ef.q,urgent:true})}
+  const pc=COST.plasma(pl),g=pm(p,pl+1)-base;
+  if(g>0){const sf=storageFix(p,pc);out.push({kind:'r',key:'plasma',act:'Technologie Plasma '+(pl+1),extra:sf.label,c:add(pc,sf.c),gain:g,time:rTime(pc)+sf.t,q:sf.q,plasma:true})}
+  out.forEach(o=>o.pay=mse(...o.c)/o.gain);
+  return out;
+}
+// temps (h) pour atteindre un coût avec stock s, production pr et arrivages (h relatives)
+function tReach(s,pr,arr,cost){
+  if(s>=cost)return 0;let acc=0;
+  for(const a of arr){if(pr>0){const t=(cost-s-acc)/pr;if(t<=a.t)return t}acc+=a.v;if(s+Math.max(0,pr)*a.t+acc>=cost)return a.t}
+  return pr>0?(cost-s-acc)/pr:Infinity;
+}
+// plan glouton : à chaque étape, l'action rentabilisée le plus tôt (attente + rentabilité)
+function plan(p0,steps=8){
+  let p={...p0},pl=S.settings.plasma,now=0,bFree=0,rFree=0,st=stockNow(p0);
+  let arr=(p0.arr||[]).map(a=>({t:(a.at-Date.now())/36e5,v:[a.m,a.c,a.d]})).filter(a=>a.t>0).sort((a,b)=>a.t-b.t);
+  const res=[];
+  const advance=to=>{const x=prodOf(p,pl),pr=[x.m,x.c,x.d];
+    for(const a of arr)if(a.t>now&&a.t<=to)st=st.map((v,i)=>v+a.v[i]);
+    st=st.map((v,i)=>v+Math.max(0,pr[i])*(to-now));now=to};
+  for(let i=0;i<steps;i++){
+    const x=prodOf(p,pl),pr=[x.m,x.c,x.d];
+    const ar=k=>arr.filter(a=>a.t>now).map(a=>({t:a.t-now,v:a.v[k]}));
+    let best=null;
+    for(const c of candidates(p,pl)){
+      const wait=Math.max(...[0,1,2].map(k=>tReach(st[k],pr[k],ar(k),c.c[k])));
+      if(!isFinite(wait))continue;
+      const start=Math.max(now+wait,c.kind==='r'?rFree:bFree);
+      const score=(c.urgent?-1e9:0)+start+c.pay;
+      if(!best||score<best.score)best={...c,start,score};
+    }
+    if(!best)break;
+    advance(best.start);st=st.map((v,k)=>v-best.c[k]);
+    const end=best.start+best.time;
+    if(best.kind==='r')rFree=end;else bFree=end;
+    res.push({...best,end,stockAfter:[...st]});
+    if(best.plasma){pl++;p={...p,sm:best.q.sm,sc:best.q.sc,sd:best.q.sd}}else p={...best.q};
+  }
+  return res;
 }
 
-function render(){
-  const recs=recommendations(),top=recs[0];
-  const o=$('order');
-  if(!top)o.innerHTML='<div class="k">Prochain ordre</div><h3>Ajoute une planète</h3>';
-  else o.innerHTML=`<div class="k">${top.urgent?'Urgent · ':''}Prochain ordre</div><h3>${esc(top.act)}</h3>
-   <div class="where">${top.pl?esc(top.pl.name)+(top.pl.coords?' ['+esc(top.pl.coords)+']':''):'Laboratoire'}${top.extra?' · '+esc(top.extra):''}</div>
-   <div class="facts"><div><b>${dur(top.pay)}</b><span>rentabilisé</span></div><div><b>+${kfmt(top.gain*24)}</b><span>éq. M / jour</span></div><div><b>${dur(top.time)}</b><span>construction</span></div></div>
-   <div class="cost"><span><i class="dot dm"></i>${kfmt(top.c[0])}</span><span><i class="dot dc"></i>${kfmt(top.c[1])}</span><span><i class="dot dd"></i>${kfmt(top.c[2])}</span></div>
-   ${S.sample?'<div class="small" style="margin-top:6px">Compte d’exemple : remplace par tes valeurs.</div>':''}`;
-
-  let T={m:0,c:0,d:0},neg=[];
-  S.planets.forEach(p=>{const x=production(p);T.m+=x.m;T.c+=x.c;T.d+=x.d;if(x.e.net<0)neg.push(p.name)});
-  const mx=Math.max(T.m,T.c,T.d,1);
-  const g=(l,cls,col,v)=>`<div class="gauge"><div class="row"><span><i class="dot ${cls}"></i>${l}</span><b>${fmt(v)} /h · ${kfmt(v*24)} /j</b></div><div class="bar"><i style="width:${Math.max(2,v/mx*100)}%;background:var(${col})"></i></div></div>`;
-  $('prod').innerHTML=`<h2>Production · ${S.planets.length} planète${S.planets.length>1?'s':''}</h2>`+
-    g('Métal','dm','--m',T.m)+g('Cristal','dc','--c',T.c)+g('Deutérium','dd','--d',T.d)+
-    `<div class="energy">${neg.length?`<span class="neg">Énergie insuffisante sur : ${neg.map(esc).join(', ')}</span> — tes mines tournent au ralenti.`:'Énergie suffisante sur toutes les planètes.'}</div>`;
-
-  $('recs').tBodies[0].innerHTML=recs.slice(0,10).map((r,i)=>`<tr${i===0?' class="first"':''}><td><span class="rank">${i+1}</span></td><td>${esc(r.act)}${r.extra?`<div class="small">${esc(r.extra)}</div>`:''}</td><td>${r.pl?esc(r.pl.name):'Toutes'}</td><td class="n">${kfmt(r.cm)}</td><td class="n">+${kfmt(r.gain*24)}</td><td class="n">${dur(r.pay)}</td><td class="n">${dur(r.time)}</td></tr>`).join('')||'<tr><td colspan="7">Aucune planète.</td></tr>';
-
-  const tips=[];
-  const maxM=Math.max(0,...S.planets.map(p=>p.mm));
-  if(S.settings.cls!=='collector')tips.push('Pour un mineur, la classe Collecteur donne +25 % de production et des foreuses plus efficaces.');
-  if(S.planets.length<3)tips.push('Coloniser est souvent plus rentable que les gros niveaux de mines : vise la recherche Astrophysique et des positions 7 à 9 pour le nombre de cases.');
-  if(S.planets.some(p=>p.robot<Math.min(10,Math.floor(maxM/2))))tips.push('Une usine de robots trop basse ralentit tout : monte-la par paliers (puis la nanite vers 10).');
-  if(isCol()&&S.planets.some(p=>p.crawlers<maxCrawl(p)&&maxM>=15))tips.push('Les foreuses deviennent intéressantes avec des mines élevées : vérifie ton énergie avant d’en construire, chacune consomme 50.');
-  tips.push('Vide tes ressources régulièrement (constructions, fleetsave manuel) : un mineur plein de ressources attire les raideurs.');
-  tips.push('Garde un œil sur les hangars : au-delà de leur capacité, la production s’arrête.');
-  $('tips').innerHTML=tips.map(t=>`<li>${esc(t)}</li>`).join('');
-  S.planets.forEach(p=>{const x=production(p),r=$('r-'+p.id);if(!r)return;
-    r.querySelector('.pp').textContent=`${kfmt(x.m)} · ${kfmt(x.c)} · ${kfmt(x.d)}`;
-    const en=r.querySelector('.en');en.textContent=(x.e.net>=0?'+':'')+fmt(x.e.net);en.className='n en'+(x.e.net<0?' neg':'')});
-  $('io').value=JSON.stringify({settings:S.settings,planets:S.planets});
+// ---- affichage ----
+let view='overview';
+function renderRes(){
+  const p=cur(),s=stockNow(p),x=prodOf(p),cp=caps(p),e=x.e;
+  const box=(l,v,pr,cap,col)=>{const full=cap&&v>=cap;return `<div class="r${full?' full':''}"><div class="t"><span>${l}</span><span>${pr>=0?'+':''}${kf(pr)}/h</span></div><b>${fmt(v)}</b>${cap?`<div class="cap"><i style="width:${Math.min(100,v/cap*100)}%;background:var(${full?'--bad':col})"></i></div>`:''}</div>`};
+  $('res').innerHTML=`<div class="logo">OGame Conseil</div>`+box('Métal',s[0],x.m,cp[0],'--m')+box('Cristal',s[1],x.c,cp[1],'--c')+box('Deutérium',s[2],x.d,cp[2],'--d')+
+    `<div class="r${e.net<0?' full':''}"><div class="t"><span>Énergie</span><span>${fmt(e.prod)}</span></div><b style="color:var(${e.net<0?'--bad':'--e'})">${e.net>=0?'':'−'}${fmt(Math.abs(e.net))}</b></div>`;
+  if(view==='resources'){const pr=[x.m,x.c,x.d];$('stInfo').textContent='Hangars : '+cp.map((c,i)=>{const h=pr[i]>0&&s[i]<c?(c-s[i])/pr[i]:0;return ['Métal','Cristal','Deut'][i]+' '+kf(c)+(s[i]>=c?' (plein !)':h?' (plein dans '+dur(h)+')':'')}).join(' · ')}
 }
-
-const fields=['name','coords','temp','mm','cm','dm','solar','fusion','sats','crawlers','robot','nanite'];
-const flab={name:'Nom',coords:'Coordonnées',temp:'Température max',mm:'Mine de métal',cm:'Mine de cristal',dm:'Synthétiseur de deutérium',solar:'Centrale solaire',fusion:'Centrale de fusion',sats:'Satellites',crawlers:'Foreuses',robot:'Usine de robots',nanite:'Usine de nanites'};
+function costHtml(c,s){return ['dm','dc','dd'].map((d,i)=>c[i]?`<span class="${s&&s[i]<c[i]?'lack':''}"><i class="dot ${d}"></i>${kf(c[i])}</span>`:'').join('')}
+function renderOverview(){
+  const p=cur(),pl=plan(p),now=Date.now(),s=stockNow(p);
+  const n=$('nowCard');
+  if(!pl.length){n.innerHTML='<div><div class="k">Prochaine action</div><h3>Rien à calculer</h3><div class="small">Vérifie les niveaux de la planète.</div></div>';}
+  else{const a=pl[0],ready=a.start<=0.0001;
+    n.innerHTML=`<div><div class="k">${a.urgent?'Urgent · ':''}${esc(p.name)}${p.coords?' ['+esc(p.coords)+']':''}</div><h3>${esc(a.act)}</h3>${a.extra?`<div class="small">${esc(a.extra)}</div>`:''}
+      <div class="costs" style="margin-top:6px">${costHtml(a.c,s)}<span>· ${dur(a.time)} · rentable en ${dur(a.pay)}</span></div>${S.sample?'<div class="small" style="margin-top:6px">Compte d’exemple : saisis tes valeurs dans Ressources et Installations.</div>':''}</div>
+      <div class="when ${ready?'go':''}">${ready?'Maintenant':'à '+clock(now+a.start*36e5)}<small>${ready?'tu as les ressources':'dans '+dur(a.start)}</small></div>`;}
+  $('plan').tBodies[0].innerHTML=pl.map(a=>`<tr><td>${a.start<=0.0001?'<span class="go">Maintenant</span>':clock(now+a.start*36e5)}</td><td>${esc(a.act)}${a.extra?`<div class="small">${esc(a.extra)}</div>`:''}</td>
+    <td class="n" data-l="Fin">${clock(now+a.end*36e5)}</td><td class="n" data-l="Coût">${kf(mse(...a.c))}</td><td class="n" data-l="Gain/j">+${kf(a.gain*24)}</td><td class="n" data-l="Rentable en">${dur(a.pay)}</td></tr>`).join('')||'<tr><td colspan="6">—</td></tr>';
+}
+function rowB(p,k,withPay){
+  const c=k==='sats'||k==='crawlers'?null:COST[k](p[k]);let pay='';
+  if(withPay&&c){const q={...p,[k]:p[k]+1},g=pm(q)-pm(p);pay=g>0?dur(mse(...c)/g):'—'}
+  return `<tr><td>${NAME[k]}</td><td class="n"><input data-b="${k}" type="number" min="0" inputmode="numeric" value="${p[k]}" aria-label="${NAME[k]}"></td><td class="n"><span class="costs" style="justify-content:flex-end">${c?costHtml(c)+' · '+dur(bTime(c,p)):'—'}</span></td>${withPay?`<td class="n">${pay}</td>`:''}</tr>`;
+}
+function renderBuild(){
+  const p=cur();
+  $('bRes').tBodies[0].innerHTML=['mm','cm','dm','solar','fusion','sats','crawlers','sm','sc','sd'].map(k=>rowB(p,k,true)).join('');
+  $('bFac').tBodies[0].innerHTML=['robot','nanite','yard'].map(k=>rowB(p,k,false)).join('');
+  const s=stockNow(p);['m','c','d'].forEach((r,i)=>{if(document.activeElement!==$('st-'+r))$('st-'+r).value=Math.floor(s[i])});
+  if(document.activeElement?.dataset.pf==null){$('pl-name').value=p.name;$('pl-coords').value=p.coords;$('pl-temp').value=p.temp}
+}
+function renderResearch(){
+  document.querySelectorAll('[data-s]').forEach(i=>{if(document.activeElement!==i)i.value=S.settings[i.dataset.s]});
+  const c=COST.plasma(S.settings.plasma),g=S.planets.reduce((t,p)=>t+pm(p,S.settings.plasma+1)-pm(p),0);
+  $('plasmaInfo').textContent=`Plasma ${S.settings.plasma+1} : ${kf(c[0])} métal, ${kf(c[1])} cristal, ${kf(c[2])} deut · ${dur(rTime(c))} · +${kf(g*24)} éq. métal/jour sur toutes tes planètes.`;
+}
+function renderArr(){
+  const p=cur();
+  $('arrT').tBodies[0].innerHTML=(p.arr||[]).sort((a,b)=>a.at-b.at).map(a=>`<tr><td>${clock(a.at)} <span class="small">(dans ${dur((a.at-Date.now())/36e5)})</span></td><td class="n">${kf(a.m)}</td><td class="n">${kf(a.c)}</td><td class="n">${kf(a.d)}</td><td><button class="b" data-da="${esc(a.id)}" aria-label="Supprimer">✕</button></td></tr>`).join('')||'<tr><td colspan="5" class="small">Aucun arrivage prévu.</td></tr>';
+}
 function renderPlanets(){
-  $('pt').tBodies[0].innerHTML=S.planets.map(p=>`<tr id="r-${esc(p.id)}" data-id="${esc(p.id)}">${fields.map(k=>{const t=k==='name'||k==='coords';
-    return `<td${t?'':' class="n"'}><input data-k="${k}" aria-label="${flab[k]}" type="${t?'text':'number'}"${k==='coords'?' class="co"':''}${t?'':' inputmode="numeric" min="'+(k==='temp'?'-200':'0')+'"'} value="${esc(p[k]??'')}"></td>`}).join('')}
-    <td class="n pp"></td><td class="n en"></td><td><button class="x" data-del="${esc(p.id)}" aria-label="Supprimer ${esc(p.name)}">✕</button></td></tr>`).join('');
+  $('plist').innerHTML=S.planets.map(p=>{const e=energy(p);return `<button class="pl${p.id===cur().id?' on':''}" data-p="${esc(p.id)}">${esc(p.name)}<small>${esc(p.coords||'—')}${e.net<0?' · <span class="warn">énergie</span>':''}</small></button>`}).join('');
 }
-function renderSettings(){document.querySelectorAll('[data-s]').forEach(i=>i.value=S.settings[i.dataset.s])}
+function renderAll(){absorbArrivals();renderRes();renderPlanets();renderOverview();renderBuild();renderResearch();renderArr();$('io').value=JSON.stringify({settings:S.settings,planets:S.planets,cur:S.cur})}
+const touched=()=>{S.sample=false;save()};
 
-$('pt').addEventListener('input',e=>{
-  const k=e.target.dataset.k,card=e.target.closest('[data-id]');if(!k||!card)return;
-  const p=S.planets.find(x=>x.id===card.dataset.id);if(!p)return;
-  p[k]=(k==='name'||k==='coords')?e.target.value.slice(0,40):(k==='temp'?(Number(e.target.value)||0):num(e.target.value));
-  S.sample=false;save();render();
+// ---- événements ----
+document.querySelector('nav').addEventListener('click',e=>{const v=e.target.dataset.v;if(!v)return;view=v;
+  document.querySelectorAll('nav button').forEach(b=>{if(b===e.target)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+  document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));renderAll()});
+$('plist').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;S.cur=b.dataset.p;save();renderAll()});
+$('addPl').addEventListener('click',()=>{const p=blank('Colonie '+S.planets.length);S.planets.push(p);S.cur=p.id;touched();renderAll()});
+$('delPl').addEventListener('click',e=>{if(S.planets.length<2)return;if(e.target.dataset.sure!=='1'){e.target.dataset.sure='1';e.target.textContent='Confirmer la suppression';return}
+  S.planets=S.planets.filter(p=>p.id!==cur().id);S.cur=S.planets[0].id;e.target.dataset.sure='';e.target.textContent='Supprimer cette planète';touched();renderAll()});
+document.querySelector('main').addEventListener('change',e=>{
+  const t=e.target,p=cur();
+  if(t.dataset.b){p[t.dataset.b]=num(t.value);touched();renderAll()}
+  else if(t.dataset.st){const s=stockNow(p);p.stock={m:s[0],c:s[1],d:s[2]};p.stock[t.dataset.st]=num(t.value);p.stockAt=Date.now();touched();renderAll()}
+  else if(t.dataset.pf){p[t.dataset.pf]=t.dataset.pf==='temp'?(Number(t.value)||0):t.value.slice(0,30);touched();renderAll()}
+  else if(t.dataset.s){const k=t.dataset.s;S.settings[k]=k==='cls'||k==='ratio'?t.value:k==='speed'?Math.max(1,num(t.value)):num(t.value);touched();renderAll()}
 });
-$('pt').addEventListener('click',e=>{
-  const id=e.target.dataset.del;if(!id)return;
-  if(e.target.dataset.sure!=='1'){e.target.dataset.sure='1';e.target.textContent='Sûr ?';return}
-  S.planets=S.planets.filter(p=>p.id!==id);S.sample=false;save();renderPlanets();render();
+$('addArr').addEventListener('click',()=>{
+  const hm=String($('a-h').value).trim().split(/[:h ]/).filter(Boolean).map(Number),h=(hm[0]||0)+(hm[1]||0)/60;
+  const a={id:'a'+Date.now(),m:num($('a-m').value),c:num($('a-c').value),d:num($('a-d').value),at:Date.now()+h*36e5};
+  if(!(a.m||a.c||a.d)||!(h>0))return say('Indique des ressources et un délai, par ex. 1:30.');
+  const p=cur();p.arr=p.arr||[];p.arr.push(a);['a-m','a-c','a-d','a-h'].forEach(i=>$(i).value='');touched();renderAll();say('Arrivage ajouté.');
 });
-$('addPl').addEventListener('click',()=>{
-  S.planets.push({id:'p'+Date.now(),name:'Colonie '+S.planets.length,coords:'',temp:40,mm:1,cm:1,dm:0,solar:1,fusion:0,sats:0,crawlers:0,robot:0,nanite:0});
-  S.sample=false;save();renderPlanets();render();
-});
-document.querySelectorAll('[data-s]').forEach(i=>i.addEventListener('input',()=>{
-  const k=i.dataset.s;S.settings[k]=(k==='cls'||k==='ratio')?i.value:(k==='speed'?Math.max(1,num(i.value)):num(i.value));
-  S.sample=false;save();render();
-}));
+$('arrT').addEventListener('click',e=>{const id=e.target.dataset.da;if(!id)return;const p=cur();p.arr=p.arr.filter(a=>a.id!==id);touched();renderAll()});
 const say=t=>{$('msg').textContent=t;setTimeout(()=>{$('msg').textContent=''},4000)};
-$('copy').addEventListener('click',async()=>{const t=$('io').value;try{await navigator.clipboard.writeText(t);say('Code copié.')}catch(e){$('io').select();say('Sélectionne le texte et copie-le.')}});
+$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('io').value);say('Code copié.')}catch(e){$('io').select();say('Sélectionne le texte et copie-le.')}});
 $('imp').addEventListener('click',()=>{
-  try{const d=JSON.parse($('io').value);if(!d.settings||!Array.isArray(d.planets))throw 0;
-    S={settings:{...sample().settings,...d.settings},planets:d.planets.map(p=>({...sample().planets[0],...p,id:String(p.id||'p'+Math.random()).replace(/[^\w-]/g,'')})),sample:false};
-    save();renderSettings();renderPlanets();render();say('Données importées.');
-  }catch(e){say('Code invalide : vérifie que tu as tout collé.')}
-});
+  try{const d=JSON.parse($('io').value);if(!d.settings||!Array.isArray(d.planets)||!d.planets.length)throw 0;
+    S={settings:{...sample().settings,...d.settings},planets:d.planets.map((p,i)=>({...blank('Planète',i),...p,id:String(p.id||'p'+i).replace(/[^\w-]/g,'')})),sample:false};
+    S.cur=S.planets.some(p=>p.id===d.cur)?d.cur:S.planets[0].id;save();renderAll();say('Données importées.')}catch(e){say('Code invalide : vérifie que tu as tout collé.')}});
 $('reset').addEventListener('click',e=>{if(e.target.dataset.sure!=='1'){e.target.dataset.sure='1';e.target.textContent='Sûr ? Tes données seront remplacées';return}
-  S=sample();save();renderSettings();renderPlanets();render();e.target.dataset.sure='';e.target.textContent='Revenir à l’exemple'});
+  S=sample();save();e.target.dataset.sure='';e.target.textContent='Revenir à l’exemple';renderAll()});
 
-renderSettings();renderPlanets();render();
+renderAll();
+setInterval(()=>{if(absorbArrivals())renderAll();else renderRes()},1000);
+setInterval(()=>{if(view==='overview')renderOverview()},60000);
 }
 </script>
 </body>
