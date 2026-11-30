@@ -87,7 +87,7 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#1a0d06}
   <main>
     <section class="view on" id="v-overview">
       <div class="card now" id="nowCard" aria-live="polite"></div>
-      <div class="card"><h2>Plan optimal</h2>
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">Plan optimal</h2><button class="b" id="notif">Alerte quand c’est prêt : non</button></div><div style="height:8px"></div>
         <div class="scroll"><table class="tl" id="plan"><thead><tr><th>Lancer</th><th>Action</th><th class="n">Fin</th><th class="n">Coût</th><th class="n">Gain/j</th><th class="n">Rentable en</th></tr></thead><tbody></tbody></table></div>
         <p class="small" style="margin:8px 0 0">Calculé avec tes stocks actuels, ta production et tes arrivages. À chaque étape, l'outil choisit l'action qui sera rentabilisée le plus tôt, attente comprise. Une construction à la fois par planète, une recherche à la fois.</p>
       </div>
@@ -328,15 +328,37 @@ function renderRes(){
   if(view==='resources'){const pr=[x.m,x.c,x.d];$('stInfo').textContent='Hangars : '+cp.map((c,i)=>{const h=pr[i]>0&&s[i]<c?(c-s[i])/pr[i]:0;return ['Métal','Cristal','Deut'][i]+' '+kf(c)+(s[i]>=c?' (plein !)':h?' (plein dans '+dur(h)+')':'')}).join(' · ')}
 }
 function costHtml(c,s){return ['dm','dc','dd'].map((d,i)=>c[i]?`<span class="${s&&s[i]<c[i]?'lack':''}"><i class="dot ${d}"></i>${kf(c[i])}</span>`:'').join('')}
+const RN=['métal','cristal','deutérium'],HN=['Hangar de métal','Hangar de cristal','Réservoir de deutérium'];
+function advice(p,a,ready){
+  const out=[],st=stockNow(p),x=prodOf(p),pr=[x.m,x.c,x.d],cp=caps(p),r=ratio(),val=[1,r[0]/r[1],r[0]/r[2]];
+  if(a&&!ready&&!a.urgent){const lack=[0,1,2].map(i=>Math.max(0,a.c[i]-st[i])),extra=[0,1,2].map(i=>Math.max(0,st[i]-a.c[i]));
+    const need=lack.reduce((t,v,i)=>t+v*val[i],0),have=extra.reduce((t,v,i)=>t+v*val[i],0);
+    if(need>0&&have>=need*1.05&&a.start>0.5){const ev=extra.map((v,i)=>v*val[i]),g=ev.indexOf(Math.max(...ev));
+      out.push(`<b class="go">Marchand</b> : échange environ ${kf(need*1.05/val[g])} ${RN[g]} contre ${lack.map((v,i)=>v>0?kf(v)+' '+RN[i]:'').filter(Boolean).join(' + ')} pour lancer maintenant au lieu de dans ${dur(a.start)}.`)}}
+  [0,1,2].forEach(i=>{if(st[i]>=cp[i])out.push(`<b class="neg">${HN[i]} plein</b> : la production de ${RN[i]} est arrêtée.`);else if(pr[i]>0){const h=(cp[i]-st[i])/pr[i];if(h<8)out.push(`${HN[i]} plein dans ${dur(h)}.`)}});
+  const sv=mse(...st),hv=mse(...pr.map(v=>Math.max(0,v)));
+  if(sv>Math.max(30000,hv*12))out.push(`<b class="neg">${kf(sv)} éq. métal à quai</b> : dépense-les ou fais un fleetsave avant de te déconnecter.`);
+  const nm=Math.max(...['mm','cm','dm'].map(k=>bTime(COST[k](p[k]),p)));
+  if(p.robot<10&&nm>0.5)out.push(`Tes mines prennent ${dur(nm)} à construire : monte l’usine de robots (niveau ${p.robot+1}).`);
+  const A=S.settings.astro;if(A!=null){const maxPl=A?Math.ceil(A/2)+1:1;
+    if(S.planets.length<maxPl)out.push(`<b class="go">Colonisation</b> : ${maxPl-S.planets.length} emplacement(s) libre(s) pour une nouvelle planète.`);
+    else if(Math.max(p.mm,p.cm)>=12)out.push(`Pour coloniser, monte Astrophysique au niveau ${A%2?A+2:A+1}.`)}
+  return out;
+}
+let wasReady=null;
+function notifyReady(p,a,ready){
+  if(wasReady===false&&ready&&S.notify&&'Notification' in window&&Notification.permission==='granted'){try{new Notification('OGame Conseil · '+p.name,{body:'Tu peux lancer : '+a.act})}catch(e){}}
+  wasReady=ready;
+}
 function renderOverview(){
   const p=cur(),pl=plan(p),now=Date.now(),s=stockNow(p);lastPlan=pl[0]||null;
   const qhtml=(p.queue||[]).sort((a,b)=>a.at-b.at).map(q=>`<div class="small" style="margin-top:4px">En cours : <b style="color:var(--ink)">${esc(q.label)}</b> · fin à ${clock(q.at)} <button class="b" data-cq="${esc(q.id)}" style="min-height:28px;padding:0 8px" aria-label="Annuler ${esc(q.label)}">Annuler</button></div>`).join('');
   const n=$('nowCard');
   if(!pl.length){n.innerHTML='<div><div class="k">Prochaine action</div><h3>Rien à calculer</h3><div class="small">Vérifie les niveaux de la planète.</div></div>';}
-  else{const a=pl[0],ready=a.start<=0.0001;
+  else{const a=pl[0],ready=a.start<=0.0001;notifyReady(p,a,ready);
     n.innerHTML=`<div><div class="k">${a.urgent?'Urgent · ':''}${esc(p.name)}${p.coords?' ['+esc(p.coords)+']':''}</div><h3>${esc(a.act)}</h3>${a.extra?`<div class="small">${esc(a.extra)}</div>`:''}
       <div class="costs" style="margin-top:6px">${costHtml(a.c,s)}<span>· ${dur(a.time)} · rentable en ${dur(a.pay)}</span></div>${S.sample?'<div class="small" style="margin-top:6px">Compte d’exemple : saisis tes valeurs dans Ressources et Installations.</div>':''}</div>
-      ${qhtml}</div>
+      ${qhtml}${advice(p,a,ready).map(t=>`<div class="small" style="margin-top:5px;color:var(--ink)">${t}</div>`).join('')}</div>
       <div class="when ${ready?'go':''}">${ready?'Maintenant':'à '+clock(now+a.start*36e5)}<small>${ready?'tu as les ressources':'dans '+dur(a.start)}</small>${ready?'<button class="b pri" id="launch" style="margin-top:8px">J’ai lancé ✓</button>':''}</div>`;}
   $('plan').tBodies[0].innerHTML=pl.map(a=>`<tr><td>${a.start<=0.0001?'<span class="go">Maintenant</span>':clock(now+a.start*36e5)}</td><td>${esc(a.act)}${a.extra?`<div class="small">${esc(a.extra)}</div>`:''}</td>
     <td class="n" data-l="Fin">${clock(now+a.end*36e5)}</td><td class="n" data-l="Coût">${kf(mse(...a.c))}</td><td class="n" data-l="Gain/j">+${kf(a.gain*24)}</td><td class="n" data-l="Rentable en">${dur(a.pay)}</td></tr>`).join('')||'<tr><td colspan="6">—</td></tr>';
@@ -360,7 +382,7 @@ function renderResearch(){
 }
 function renderArr(){
   const p=cur();
-  $('arrT').tBodies[0].innerHTML=(p.arr||[]).sort((a,b)=>a.at-b.at).map(a=>`<tr><td>${clock(a.at)} <span class="small">(dans ${dur((a.at-Date.now())/36e5)})</span></td><td class="n">${kf(a.m)}</td><td class="n">${kf(a.c)}</td><td class="n">${kf(a.d)}</td><td><button class="b" data-da="${esc(a.id)}" aria-label="Supprimer">✕</button></td></tr>`).join('')||'<tr><td colspan="5" class="small">Aucun arrivage prévu.</td></tr>';
+  $('arrT').tBodies[0].innerHTML=(p.arr||[]).sort((a,b)=>a.at-b.at).map(a=>`<tr><td>${clock(a.at)} <span class="small">(dans ${dur((a.at-Date.now())/36e5)})${a.src==='jeu'?' · lu dans le jeu':''}</span></td><td class="n">${kf(a.m)}</td><td class="n">${kf(a.c)}</td><td class="n">${kf(a.d)}</td><td><button class="b" data-da="${esc(a.id)}" aria-label="Supprimer">✕</button></td></tr>`).join('')||'<tr><td colspan="5" class="small">Aucun arrivage prévu.</td></tr>';
 }
 function renderPlanets(){
   $('plist').innerHTML=S.planets.map(p=>{const e=energy(p);return `<button class="pl${p.id===cur().id?' on':''}" data-p="${esc(p.id)}">${esc(p.name)}<small>${esc(p.coords||'—')}${e.net<0?' · <span class="warn">énergie</span>':''}</small></button>`}).join('');
@@ -400,6 +422,12 @@ $('nowCard').addEventListener('click',e=>{
   const id=e.target.dataset.cq;if(!id)return;const q=(p.queue||[]).find(x=>x.id===id);if(!q)return;
   rebase(p,Date.now());p.stock={m:p.stock.m+q.cost[0],c:p.stock.c+q.cost[1],d:p.stock.d+q.cost[2]};p.queue=p.queue.filter(x=>x!==q);touched();renderAll();
 });
+const notifLabel=()=>{$('notif').textContent='Alerte quand c’est prêt : '+(S.notify&&'Notification' in window&&Notification.permission==='granted'?'oui':'non')};
+$('notif').addEventListener('click',async()=>{
+  if(!('Notification' in window))return $('notif').textContent='Alertes non disponibles ici';
+  if(S.notify){S.notify=false}else{const r=await Notification.requestPermission();S.notify=r==='granted'}
+  save();notifLabel()});
+notifLabel();
 const say=t=>{$('msg').textContent=t;setTimeout(()=>{$('msg').textContent=''},4000)};
 $('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('io').value);say('Code copié.')}catch(e){$('io').select();say('Sélectionne le texte et copie-le.')}});
 function loadData(d){
@@ -437,7 +465,7 @@ $('reset').addEventListener('click',e=>{if(e.target.dataset.sure!=='1'){e.target
 function syncFromGame(d){
   if(!d||!Array.isArray(d.planets)||!d.planets.length)return;
   if(S.sample){S={settings:{...S.settings},planets:[],cur:null,sample:false}}
-  const st=d.settings||{};['cls','speed','plasma','energyTech','lab'].forEach(k=>{if(st[k]!=null)S.settings[k]=st[k]});
+  const st=d.settings||{};['cls','speed','plasma','energyTech','lab','astro','computer'].forEach(k=>{if(st[k]!=null)S.settings[k]=st[k]});
   const LV=['mm','cm','dm','solar','fusion','sats','crawlers','robot','nanite','yard','sm','sc','sd'];
   d.planets.forEach(g=>{
     const id=String(g.id).replace(/[^\w-]/g,'');let p=S.planets.find(x=>x.id===id);
@@ -446,6 +474,7 @@ function syncFromGame(d){
     LV.forEach(k=>{if(Number.isFinite(g[k]))p[k]=g[k]});
     if(Array.isArray(g.calib)&&g.calib.length===3&&g.calib.every(Number.isFinite))p.calib=g.calib.map(v=>Math.min(5,Math.max(0.3,v)));
     if(g.stock&&Number.isFinite(g.stockAt)&&g.stockAt>=(p.stockAt||0)){p.stock={m:num(g.stock.m),c:num(g.stock.c),d:num(g.stock.d)};p.stockAt=g.stockAt}
+    if(Array.isArray(g.arr)){const mine=(p.arr||[]).filter(a=>a.src!=='jeu');p.arr=mine.concat(g.arr.filter(a=>Number.isFinite(a.at)&&a.at>Date.now()).map(a=>({id:String(a.id).replace(/[^\w-]/g,''),at:a.at,m:num(a.m),c:num(a.c),d:num(a.d),src:'jeu'})))}
     p.queue=(p.queue||[]).filter(q=>q.plasma?S.settings.plasma<q.plasma:Object.entries(q.set||{}).some(([k,v])=>p[k]<v));
   });
   if(!S.planets.some(p=>p.id===S.cur))S.cur=S.planets[0].id;

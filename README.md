@@ -22,6 +22,12 @@ Il ne fait que conseiller : toutes les actions se font à la main dans le jeu, c
 ## Script OGame Conseil (Tampermonkey)
 `ogameconseil.user.js` lit les pages OGame que tu affiches (stocks, niveaux des bâtiments, recherches, classe), affiche le prochain conseil dans un encart et surligne le bâtiment à construire. Il transmet aussi ces données au site, qui se remplit tout seul.
 
+Ce qu'il apporte en plus :
+- calibrage sur la production réelle (page « Paramétrage de la production ») : formes de vie, officiers et alliance pris en compte
+- arrivages lus dans la liste des mouvements de flotte (retours, transports)
+- conseils : marchand pour lancer plus tôt, hangars pleins, ressources exposées aux raids, usine de robots, nanites, colonisation / Astrophysique
+- notification quand la prochaine construction devient possible
+
 **Lecture et affichage uniquement** : le script ne clique sur rien, ne remplit aucun formulaire et n'envoie aucune requête au serveur du jeu.
 
 Installation : installer l'extension Tampermonkey, puis ouvrir `https://sebastien1100-dev.github.io/OgameConseil/ogameconseil.user.js`.
