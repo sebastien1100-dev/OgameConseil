@@ -73,6 +73,7 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#1a0d06}
 </head>
 <body>
 <header class="res" id="res"></header>
+<div id="sync" class="small" hidden style="text-align:center;padding:4px;background:var(--panel2);border-bottom:1px solid var(--line);color:var(--ok)"></div>
 <div class="app">
   <nav aria-label="Menu">
     <button data-v="overview" aria-current="page">Vue d'ensemble</button>
@@ -160,6 +161,9 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#1a0d06}
         <p class="small" style="margin:0">Fonctionne sur tous les navigateurs, Safari compris : télécharge le fichier dans ton dossier Google Drive, puis ouvre-le sur l'autre ordinateur.</p>
         <div class="acts"><button class="b" id="dl">Télécharger la sauvegarde</button><label class="b" for="up" style="display:inline-flex;align-items:center;color:var(--ink);font-size:13px;cursor:pointer">Ouvrir un fichier de sauvegarde</label><input id="up" type="file" accept=".json,application/json" hidden></div>
         <div class="msg" id="msg"></div>
+        <p style="margin:14px 0 4px"><b>Script OGame Conseil (lecture du jeu)</b></p>
+        <p class="small" style="margin:0">Avec l'extension Tampermonkey, le script lit tes pages OGame (stocks, niveaux, recherches), affiche le prochain conseil dans le jeu et remplit cette page automatiquement. Il ne clique sur rien et n'envoie rien au jeu.</p>
+        <div class="acts"><a class="b" href="ogameconseil.user.js" style="display:inline-flex;align-items:center;text-decoration:none">Installer le script</a></div>
         <details style="margin-top:12px"><summary class="small">Code texte (copier-coller)</summary>
           <textarea id="io" spellcheck="false" aria-label="Code de sauvegarde" style="margin-top:6px"></textarea>
           <div class="acts"><button class="b" id="copy">Copier</button><button class="b" id="imp">Importer</button><button class="b" id="reset">Revenir à l'exemple</button></div>
@@ -426,6 +430,28 @@ else{
 }
 $('reset').addEventListener('click',e=>{if(e.target.dataset.sure!=='1'){e.target.dataset.sure='1';e.target.textContent='Sûr ? Tes données seront remplacées';return}
   S=sample();save();e.target.dataset.sure='';e.target.textContent='Revenir à l’exemple';renderAll()});
+
+// données envoyées par le script OGame Conseil (Tampermonkey) depuis les pages du jeu
+function syncFromGame(d){
+  if(!d||!Array.isArray(d.planets)||!d.planets.length)return;
+  if(S.sample){S={settings:{...S.settings},planets:[],cur:null,sample:false}}
+  const st=d.settings||{};['cls','speed','plasma','energyTech','lab'].forEach(k=>{if(st[k]!=null)S.settings[k]=st[k]});
+  const LV=['mm','cm','dm','solar','fusion','sats','crawlers','robot','nanite','yard','sm','sc','sd'];
+  d.planets.forEach(g=>{
+    const id=String(g.id).replace(/[^\w-]/g,'');let p=S.planets.find(x=>x.id===id);
+    if(!p){p={...blank(String(g.name||'Planète').slice(0,30)),id,stockAt:0};S.planets.push(p)}
+    p.name=String(g.name||p.name).slice(0,30);p.coords=String(g.coords||'').slice(0,12);if(Number.isFinite(g.temp))p.temp=g.temp;
+    LV.forEach(k=>{if(Number.isFinite(g[k]))p[k]=g[k]});
+    if(g.stock&&Number.isFinite(g.stockAt)&&g.stockAt>=(p.stockAt||0)){p.stock={m:num(g.stock.m),c:num(g.stock.c),d:num(g.stock.d)};p.stockAt=g.stockAt}
+    p.queue=(p.queue||[]).filter(q=>q.plasma?S.settings.plasma<q.plasma:Object.entries(q.set||{}).some(([k,v])=>p[k]<v));
+  });
+  if(!S.planets.some(p=>p.id===S.cur))S.cur=S.planets[0].id;
+  save();renderAll();
+  const t=new Date(d.syncedAt||Date.now()).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+  $('sync').textContent='Synchronisé avec le jeu · '+t;$('sync').hidden=false;
+}
+window.addEventListener('message',e=>{if(e.source===window&&e.data&&e.data.type==='ogc-sync')syncFromGame(e.data.data)});
+window.postMessage({type:'ogc-ready'},location.origin);
 
 renderAll();
 setInterval(()=>{if(absorbArrivals())renderAll();else renderRes()},1000);
