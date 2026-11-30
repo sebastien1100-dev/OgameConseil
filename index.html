@@ -125,7 +125,8 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#1a0d06}
       <div class="card"><h2>Compte et recherches</h2>
         <div class="g3">
           <div><label for="s-cls">Classe</label><select id="s-cls" data-s="cls"><option value="collector">Collecteur</option><option value="general">Général</option><option value="discoverer">Explorateur</option></select></div>
-          <div><label for="s-speed">Vitesse éco</label><input id="s-speed" data-s="speed" type="number" min="1" max="10" inputmode="numeric"></div>
+          <div><label for="s-speed">Vitesse de développement</label><input id="s-speed" data-s="speed" type="number" min="1" max="100" inputmode="numeric"></div>
+          <div><label for="s-rspeed">Vitesse de recherche</label><input id="s-rspeed" data-s="rspeed" type="number" min="1" max="100" inputmode="numeric"></div>
           <div><label for="s-ratio">Taux d'échange M:C:D</label><input id="s-ratio" data-s="ratio" type="text"></div>
           <div><label for="s-plasma">Technologie Plasma</label><input id="s-plasma" data-s="plasma" type="number" min="0" inputmode="numeric"></div>
           <div><label for="s-energy">Technologie Énergie</label><input id="s-energy" data-s="energyTech" type="number" min="0" inputmode="numeric"></div>
@@ -201,6 +202,7 @@ const ratio=()=>{const r=String(S.settings.ratio||'3:2:1').split(':').map(Number
 const mse=(m,c,d)=>{const r=ratio();return m+c*r[0]/r[1]+d*r[0]/r[2]};
 const isCol=()=>S.settings.cls==='collector';
 const sp=()=>S.settings.speed||1;
+const rsp=()=>S.settings.rspeed||sp();
 const satE=p=>Math.max(0,Math.floor((p.temp+140)/6));
 const maxCrawl=p=>8*(p.mm+p.cm+p.dm);
 const capOf=L=>5000*Math.floor(2.5*Math.exp(20*L/33));
@@ -227,7 +229,7 @@ const COST={mm:L=>[60*1.5**L,15*1.5**L,0],cm:L=>[48*1.6**L,24*1.6**L,0],dm:L=>[2
 const NAME={mm:'Mine de métal',cm:'Mine de cristal',dm:'Synthétiseur de deutérium',solar:'Centrale solaire',fusion:'Centrale de fusion',sats:'Satellites solaires',crawlers:'Foreuses',
  robot:'Usine de robots',nanite:'Usine de nanites',yard:'Chantier spatial',sm:'Hangar de métal',sc:'Hangar de cristal',sd:'Réservoir de deutérium'};
 const bTime=(c,p)=>(c[0]+c[1])/(2500*(1+p.robot)*2**p.nanite*sp());
-const rTime=c=>(c[0]+c[1])/(1000*(1+S.settings.lab)*sp());
+const rTime=c=>(c[0]+c[1])/(1000*(1+S.settings.lab)*rsp());
 const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
 
 // stock actuel (production plafonnée par les hangars)
@@ -415,7 +417,7 @@ document.querySelector('main').addEventListener('change',e=>{
   if(t.dataset.b){p[t.dataset.b]=num(t.value);touched();renderAll()}
   else if(t.dataset.st){const s=stockNow(p);p.stock={m:s[0],c:s[1],d:s[2]};p.stock[t.dataset.st]=num(t.value);p.stockAt=Date.now();touched();renderAll()}
   else if(t.dataset.pf){p[t.dataset.pf]=t.dataset.pf==='temp'?(Number(t.value)||0):t.value.slice(0,30);touched();renderAll()}
-  else if(t.dataset.s){const k=t.dataset.s;S.settings[k]=k==='cls'||k==='ratio'?t.value:k==='speed'?Math.max(1,num(t.value)):num(t.value);touched();renderAll()}
+  else if(t.dataset.s){const k=t.dataset.s;S.settings[k]=k==='cls'||k==='ratio'?t.value:k==='speed'||k==='rspeed'?Math.max(1,num(t.value)):num(t.value);touched();renderAll()}
 });
 $('addArr').addEventListener('click',()=>{
   const hm=String($('a-h').value).trim().split(/[:h ]/).filter(Boolean).map(Number),h=(hm[0]||0)+(hm[1]||0)/60;
@@ -481,7 +483,7 @@ function syncFromGame(d){
   if(!d||!Array.isArray(d.planets)||!d.planets.length)return;
   if(S.sample){S={settings:{...S.settings},planets:[],cur:null,sample:false}}
   if(typeof d.server==='string'&&/^https:\/\/[a-z0-9-]+\.ogame\.gameforge\.com$/.test(d.server))S.server=d.server;
-  const st=d.settings||{};['cls','speed','plasma','energyTech','lab','astro','computer'].forEach(k=>{if(st[k]!=null)S.settings[k]=st[k]});
+  const st=d.settings||{};['cls','speed','rspeed','plasma','energyTech','lab','astro','computer'].forEach(k=>{if(st[k]!=null)S.settings[k]=st[k]});
   const LV=['mm','cm','dm','solar','fusion','sats','crawlers','robot','nanite','yard','sm','sc','sd'];
   d.planets.forEach(g=>{
     const id=String(g.id).replace(/[^\w-]/g,'');let p=S.planets.find(x=>x.id===id);

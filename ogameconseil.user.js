@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         OGame Conseil
 // @namespace    https://sebastien1100-dev.github.io/OgameConseil/
-// @version      2.0.0
+// @version      2.1.0
 // @description  Lit les pages OGame que tu affiches, montre la prochaine construction la plus rentable et envoie les données au site OGame Conseil. Lecture et affichage uniquement : aucun clic, aucune requête au jeu.
 // @author       sebastien1100-dev
 // @match        https://*.ogame.gameforge.com/game/index.php*
@@ -31,7 +31,7 @@
   const exportData = d => {
     const lab = Math.max(0, ...Object.values(d.planets).map(x => x.lab || 0));
     const planets = Object.entries(d.planets).filter(([, x]) => x.type !== 'moon' && x.mm != null).map(([id, x]) => ({ id: 'p' + id, name: x.name, coords: x.coords, temp: x.temp, mm: x.mm, cm: x.cm, dm: x.dm, solar: x.solar || 0, fusion: x.fusion || 0, sats: x.sats || 0, crawlers: x.crawlers || 0, robot: x.robot || 0, nanite: x.nanite || 0, yard: x.yard || 0, sm: x.sm || 0, sc: x.sc || 0, sd: x.sd || 0, stock: x.stock || { m: 0, c: 0, d: 0 }, stockAt: x.stockAt || Date.now(), calib: x.calib || null, arr: (x.arr || []).filter(a => a.at > Date.now()) }));
-    return { server: d.server || '', settings: { cls: d.settings.cls, speed: d.settings.speed || 1, plasma: d.settings.plasma, energyTech: d.settings.energyTech, lab, astro: d.settings.astro, computer: d.settings.computer }, planets, syncedAt: Date.now() };
+    return { server: d.server || '', settings: { cls: d.settings.cls, speed: d.settings.speed || 1, rspeed: d.settings.rspeed || d.settings.speed || 1, plasma: d.settings.plasma, energyTech: d.settings.energyTech, lab, astro: d.settings.astro, computer: d.settings.computer }, planets, syncedAt: Date.now() };
   };
 
   // ---------- sur le site OGame Conseil : transmettre les données lues dans le jeu ----------
@@ -195,6 +195,7 @@
   const mse = (m, c, d) => { const r = ratio(); return m + c * r[0] / r[1] + d * r[0] / r[2]; };
   const isCol = () => S.cls === 'collector';
   const sp = () => S.speed || 1;
+  const rsp = () => S.rspeed || sp(); // vitesse de recherche (peut différer de la vitesse de développement)
   const satE = p => Math.max(0, Math.floor((p.temp + 140) / 6));
   const maxCrawl = p => 8 * (p.mm + p.cm + p.dm);
   const capOf = L => 5000 * Math.floor(2.5 * Math.exp(20 * L / 33));
@@ -227,7 +228,7 @@
   const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
   const bTime = (c, p) => (c[0] + c[1]) / (2500 * (1 + p.robot) * 2 ** p.nanite * sp());
   const labMax = () => Math.max(0, ...Object.values(D.planets).map(x => x.lab || 0)); // laboratoire le plus haut
-  const rTime = c => (c[0] + c[1]) / (1000 * (1 + labMax()) * sp());
+  const rTime = c => (c[0] + c[1]) / (1000 * (1 + labMax()) * rsp());
 
   const energyFix = q => {
     const def = -energy(q).net; if (def <= 0) return { c: [0, 0, 0], label: '', q, t: 0, hl: null };
@@ -555,16 +556,18 @@
       (emp ? `<div class="sec">${emp}</div>` : '') +
       `<div class="sec"><details><summary>Réglages</summary><div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
         <select data-k="cls" title="Classe"><option value="collector">Collecteur</option><option value="general">Général</option><option value="discoverer">Explorateur</option></select>
-        <label class="mute">Éco x<input data-k="speed" type="number" min="1" max="10" style="width:42px"></label>
+        <label class="mute">Dév. x<input data-k="speed" type="number" min="1" max="100" style="width:46px"></label>
+        <label class="mute">Recherche x<input data-k="rspeed" type="number" min="1" max="100" style="width:46px"></label>
         <button class="bt" data-a="sound">${S.sound === false ? '🔇 Son coupé' : '🔔 Son activé'}</button>
         <button class="bt" data-a="badges">${S.badges === false ? 'Repères : non' : 'Repères : oui'}</button>
         <button class="bt" data-a="compact">${S.compact ? 'Mode compact : oui' : 'Mode compact : non'}</button>
         <button class="bt" data-a="copy">Copier pour le site</button></div><div class="mute" data-msg style="margin-top:4px"></div>
-        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v2.0</div>
+        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v2.1</div>
         ${P.calib ? `<div class="mute" style="font-size:11px">Calibrage : M ×${P.calib[0].toFixed(2)} · C ×${P.calib[1].toFixed(2)} · D ×${P.calib[2].toFixed(2)}</div>` : '<div class="mute" style="font-size:11px">Ouvre « Paramétrage de la production » pour caler les calculs sur ta production réelle.</div>'}
       </details></div>`;
     const sel = box.querySelector('[data-k=cls]'); if (sel) sel.value = S.cls;
     const inp = box.querySelector('[data-k=speed]'); if (inp) inp.value = S.speed || 1;
+    const inr = box.querySelector('[data-k=rspeed]'); if (inr) inr.value = rsp();
   }
 
   // repères sur les tuiles des bâtiments : rang dans le plan, disponibilité, rentabilité
@@ -603,7 +606,7 @@
   box.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.d === 'away') { S.awayOpen = e.target.open; save(); } }, true);
   box.addEventListener('change', e => {
     const k = e.target.dataset.k; if (!k) return;
-    S[k] = k === 'speed' ? Math.max(1, Number(e.target.value) || 1) : k === 'away' ? Number(e.target.value) || 8 : e.target.value; save(); safeRender();
+    S[k] = k === 'speed' || k === 'rspeed' ? Math.max(1, Number(e.target.value) || 1) : k === 'away' ? Number(e.target.value) || 8 : e.target.value; save(); safeRender();
   });
 
   const safeRender = () => { try { render(); } catch (err) { box.innerHTML = '<div class="b">OGame Conseil · erreur : ' + esc(err && err.message || err) + '</div>'; } };
@@ -613,8 +616,20 @@
   // la liste des flottes se charge après la page : on la relit quand elle change
   let evT = null;
   const mine = n => n && n.nodeType === 1 ? (n.id === 'ogc' || ['ogc-badge', 'ogc-det', 'ogc-pls', 'ogc-rb'].some(c => n.classList?.contains(c)) || !!n.closest?.('#ogc')) : (n?.parentElement ? mine(n.parentElement) : false);
-  const evObs = new MutationObserver(recs => { if (recs.every(r => mine(r.target) || [...r.addedNodes, ...r.removedNodes].every(mine))) return; clearTimeout(evT); evT = setTimeout(() => { if (readEvents()) safeRender(); }, 500); });
+  // fenêtre « Paramètres du serveur » : vitesses de développement et de recherche
+  function readServerSettings() {
+    const t = document.body.innerText || '';
+    const dv = t.match(/Vitesse de d[ée]veloppement\s*:\s*x\s*(\d+)/i), rv = t.match(/Vitesse de recherche\s*:\s*x\s*(\d+)/i);
+    let ch = false;
+    if (dv && Number(dv[1]) !== S.speed) { S.speed = Number(dv[1]); ch = true; }
+    if (rv && Number(rv[1]) !== S.rspeed) { S.rspeed = Number(rv[1]); ch = true; }
+    if (ch) { save(); safeRender(); }
+  }
+  let ssT = null;
+  const evObs = new MutationObserver(recs => { clearTimeout(ssT); ssT = setTimeout(readServerSettings, 400); });
   evObs.observe(document.body, { childList: true, subtree: true });
+  const evObs2 = new MutationObserver(recs => { if (recs.every(r => mine(r.target) || [...r.addedNodes, ...r.removedNodes].every(mine))) return; clearTimeout(evT); evT = setTimeout(() => { if (readEvents()) safeRender(); }, 500); });
+  evObs2.observe(document.body, { childList: true, subtree: true });
   if (readEvents()) safeRender();
   readCountdowns(); safeRender(); setTimeout(() => { readCountdowns(); safeRender(); }, 2000);
   setInterval(checkTimers, 5000);
