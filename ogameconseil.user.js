@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         OGame Conseil
 // @namespace    https://sebastien1100-dev.github.io/OgameConseil/
-// @version      1.7.0
+// @version      1.8.0
 // @description  Lit les pages OGame que tu affiches, montre la prochaine construction la plus rentable et envoie les données au site OGame Conseil. Lecture et affichage uniquement : aucun clic, aucune requête au jeu.
 // @author       sebastien1100-dev
 // @match        https://*.ogame.gameforge.com/game/index.php*
@@ -258,7 +258,10 @@
     return pr > 0 ? (cost - s - acc) / pr : Infinity;
   };
   const plan = (p0, steps = 5) => {
-    let p = { ...p0 }, pl = S.plasma, now = 0, bFree = 0, rFree = 0;
+    let p = { ...p0 }, pl = S.plasma, now = 0;
+    // file de construction occupée dans le jeu : on attend la fin du chantier en cours
+    const T = D.timers || {}, left = t => t && t.end > Date.now() ? (t.end - Date.now()) / 36e5 : 0;
+    let bFree = left(T['building:' + pid]), rFree = left(T.research);
     let st = [p0.stock.m, p0.stock.c, p0.stock.d];
     const h0 = (Date.now() - p0.stockAt) / 36e5, pr0 = prodOf(p0);
     st = st.map((v, i) => v + Math.max(0, pr0[i]) * Math.max(0, h0));
@@ -295,18 +298,40 @@
 
   const css = document.createElement('style');
   css.textContent = `
-  #ogc{position:fixed;right:12px;bottom:12px;z-index:99999;width:310px;max-width:calc(100vw - 24px);background:#0f1426;color:#e6eaf5;border:1px solid #2a335a;border-radius:10px;font:12px/1.4 Arial,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.5)}
-  #ogc .h{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;cursor:pointer;border-bottom:1px solid #2a335a;font-weight:bold;color:#ff8a5b}
-  #ogc .b{padding:8px 10px;max-height:60vh;overflow:auto}
-  #ogc .now{font-size:15px;font-weight:bold;color:#fff;margin:2px 0}
-  #ogc .go{color:#45dcb4}#ogc .mute{color:#8f99bb}#ogc .bad{color:#ff6b7a}
-  #ogc table{width:100%;border-collapse:collapse;margin-top:6px}#ogc td{padding:3px 2px;border-top:1px solid #1f2747;vertical-align:top}#ogc td.n{text-align:right;white-space:nowrap}
-  #ogc select,#ogc input{background:#0a0d19;color:#e6eaf5;border:1px solid #2a335a;border-radius:4px;font-size:12px;padding:2px 4px}
-  #ogc button{background:#1b2240;color:#e6eaf5;border:1px solid #2a335a;border-radius:5px;font-size:12px;padding:4px 8px;cursor:pointer}
-  .ogc-hl{outline:3px solid #ff8a5b!important;outline-offset:-3px;position:relative}
-  .ogc-tag{position:absolute;top:2px;left:2px;z-index:5;background:#ff8a5b;color:#1a0d06;font:bold 10px Arial,sans-serif;padding:1px 4px;border-radius:3px;pointer-events:none}`;
+  #ogc{position:fixed;top:86px;z-index:99999;width:330px;max-width:calc(100vw - 20px);max-height:calc(100vh - 100px);overflow:auto;background:#0f1426;color:#e6eaf5;border:1px solid #2a335a;border-radius:12px;font:13px/1.45 Arial,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.55)}
+  #ogc.r{right:10px}#ogc.l{left:10px}
+  #ogc.mini{width:auto;max-height:none;overflow:visible;border-radius:20px}
+  #ogc .top{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid #2a335a;position:sticky;top:0;background:#0f1426;z-index:1}
+  #ogc .ttl{flex:1;min-width:0;font-weight:bold;color:#ff8a5b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #ogc .ttl small{color:#8f99bb;font-weight:normal}
+  #ogc .ib{background:none;border:1px solid #2a335a;color:#c7cdd8;border-radius:6px;min-width:26px;height:26px;cursor:pointer;font-size:13px;padding:0 6px}
+  #ogc .sec{padding:10px 12px;border-bottom:1px solid #1d2546}
+  #ogc .card{background:#171e38;border:1px solid #2a335a;border-radius:10px;padding:10px 12px}
+  #ogc .st{font-weight:bold;font-size:13px}#ogc .st.go{color:#45dcb4}#ogc .st.wait{color:#ffd36b}#ogc .st.urg{color:#ff6b7a}
+  #ogc .act{font-size:19px;font-weight:bold;color:#fff;margin:3px 0 2px;line-height:1.2}
+  #ogc .chips{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;font-size:12px}
+  #ogc .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:middle}
+  #ogc .lack{color:#ff6b7a}
+  #ogc .mute{color:#8f99bb}#ogc .go{color:#45dcb4}#ogc .bad{color:#ff6b7a}
+  #ogc h4{margin:0 0 6px;font-size:12px;color:#8f99bb;font-weight:normal;text-transform:none}
+  #ogc .pl{display:grid;grid-template-columns:26px 50px minmax(0,1fr) auto;gap:2px 6px;align-items:start;padding:5px 0;border-top:1px solid #1d2546}
+  #ogc .pl:first-of-type{border-top:0}
+  #ogc .rk{background:#2a335a;color:#fff;border-radius:5px;text-align:center;font-weight:bold;font-size:12px;line-height:20px}
+  #ogc .rk.one{background:#ff8a5b;color:#1a0d06}
+  #ogc .n{text-align:right;white-space:nowrap;color:#8f99bb}
+  #ogc .al{margin:4px 0;padding-left:10px;border-left:2px solid #2a335a}
+  #ogc details summary{cursor:pointer;color:#8f99bb;font-size:12px}
+  #ogc select,#ogc input{background:#0a0d19;color:#e6eaf5;border:1px solid #2a335a;border-radius:5px;font-size:12px;padding:3px 5px}
+  #ogc button.bt{background:#1b2240;color:#e6eaf5;border:1px solid #2a335a;border-radius:6px;font-size:12px;padding:5px 9px;cursor:pointer}
+  .ogc-on{outline:3px solid #ff8a5b!important;outline-offset:-3px}
+  .ogc-soon{outline:2px dashed #ffd36b!important;outline-offset:-2px}
+  .ogc-badge{position:absolute;left:3px;top:3px;z-index:6;pointer-events:none;display:flex;flex-direction:column;align-items:flex-start;gap:2px;font:bold 11px/1.1 Arial,sans-serif}
+  .ogc-badge b{background:#ff8a5b;color:#1a0d06;border-radius:4px;padding:2px 5px;font-size:12px}
+  .ogc-badge b.w{background:#ffd36b}.ogc-badge b.o{background:#2a335a;color:#fff}
+  .ogc-badge span{background:rgba(10,13,25,.88);color:#e6eaf5;border-radius:4px;padding:2px 4px;font-weight:normal;white-space:nowrap}`;
   document.head.appendChild(css);
   const box = document.createElement('div'); box.id = 'ogc'; document.body.appendChild(box);
+  const stopProp = e => e.stopPropagation(); ['keydown', 'keyup', 'keypress'].forEach(ev => box.addEventListener(ev, stopProp));
 
   const missing = p => {
     const m = [];
@@ -323,13 +348,14 @@
   function advice(p, a, ready) {
     const out = [], st = stockNowS(p), pr = prodOf(p), cp = [capOf(p.sm), capOf(p.sc), capOf(p.sd)];
     // marchand : le surplus suffit-il à lancer tout de suite ?
-    if (a && !ready && !a.urgent) {
+    const busy = (t => t && t.end > Date.now() ? (t.end - Date.now()) / 36e5 : 0)((D.timers || {})[(a && a.research ? 'research' : 'building:' + pid)]);
+    if (a && !ready && !a.urgent && a.start > busy + 0.1) {
       const r = ratio(), val = [1, r[0] / r[1], r[0] / r[2]];
       const lack = [0, 1, 2].map(i => Math.max(0, a.c[i] - st[i])), extra = [0, 1, 2].map(i => Math.max(0, st[i] - a.c[i]));
       const need = lack.reduce((t, v, i) => t + v * val[i], 0), have = extra.reduce((t, v, i) => t + v * val[i], 0);
       if (need > 0 && have >= need * 1.05 && a.start > 0.5) {
         const give = extra.map((v, i) => v * val[i]).indexOf(Math.max(...extra.map((v, i) => v * val[i])));
-        out.push(`<span class="go">Marchand</span> : échange environ ${kf(need * 1.05 / val[give])} ${RN[give]} contre ${lack.map((v, i) => v > 0 ? kf(v) + ' ' + RN[i] : '').filter(Boolean).join(' + ')} pour lancer maintenant au lieu de dans ${dur(a.start)}.`);
+        out.push(`<span class="go">Marchand</span> : échange environ ${kf(need * 1.05 / val[give])} ${RN[give]} contre ${lack.map((v, i) => v > 0 ? kf(v) + ' ' + RN[i] : '').filter(Boolean).join(' + ')} pour lancer ${busy > 0 ? 'dès la fin du chantier en cours' : 'maintenant'} au lieu de dans ${dur(a.start)}.`);
       }
     }
     // hangars
@@ -349,7 +375,7 @@
       if (nb < maxPl) out.push(`<span class="go">Colonisation</span> : ${maxPl - nb} emplacement${maxPl - nb > 1 ? 's' : ''} libre${maxPl - nb > 1 ? 's' : ''} pour une nouvelle planète (positions 7 à 9 pour la taille).`);
       else if (Math.max(p.mm, p.cm) >= 12) out.push(`Pour coloniser, monte <b>Astrophysique</b> au niveau ${S.astro % 2 ? S.astro + 2 : S.astro + 1} : une colonie rapporte souvent plus qu’un niveau de mine.`);
     }
-    return out.length ? `<div style="margin-top:8px;border-top:1px solid #1f2747;padding-top:6px">${out.map(t => `<div style="margin:3px 0">${t}</div>`).join('')}</div>` : '';
+    return out;
   }
   let wasReady = null;
   function notifyReady(p, a, ready) {
@@ -359,55 +385,78 @@
     wasReady = ready;
   }
 
+  const LVL = t => (String(t).match(/(\d+)\s*$/) || [])[1];
   function render() {
-    const p = D.planets[pid];
-    let body = '';
-    if (p.type === 'moon') body = '<div class="mute">Lune : pas de mines ici. Passe sur une planète pour voir les conseils.</div>';
+    const p = D.planets[pid], side = S.side === 'left' ? 'l' : 'r';
+    box.className = side + (S.open ? '' : ' mini');
+    const head = `<div class="top"><div class="ttl">OGame Conseil ${S.open ? `<small>· ${esc(p.name)}${p.coords ? ' [' + esc(p.coords) + ']' : ''}</small>` : ''}</div>
+      ${S.open ? '<button class="ib" data-a="side" title="Changer de côté">⇆</button>' : ''}<button class="ib" data-a="fold" title="${S.open ? 'Replier' : 'Déplier'}">${S.open ? '—' : '▸'}</button></div>`;
+    if (!S.open) { box.innerHTML = head; return; }
+    let main = '', planHtml = '', alerts = [], pl = [];
+    if (p.type === 'moon') main = '<div class="mute">Lune : pas de mines ici. Passe sur une planète pour voir les conseils.</div>';
     else {
       const miss = missing(p);
-      if (miss.length) body = `<div class="mute">Pour calculer, ouvre une fois ces pages sur ${esc(p.name)} : <b style="color:#fff">${miss.join(', ')}</b>${S.plasma === 0 ? ', puis Recherche' : ''}.</div>`;
+      if (miss.length) main = `<div class="mute">Pour calculer, ouvre une fois sur ${esc(p.name)} : <b style="color:#fff">${miss.join(', ')}</b>${S.plasma === 0 ? ', puis Recherche' : ''}.</div>`;
       else {
-        const pl = plan(p);
-        if (!pl.length) body = '<div class="mute">Rien à calculer.</div>';
+        pl = plan(p, 8);
+        if (!pl.length) main = '<div class="mute">Rien à calculer.</div>';
         else {
-          const a = pl[0], ready = a.start <= 0.0001;
-          body = `<div class="mute">${a.urgent ? '<span class="bad">Urgent</span> · ' : ''}${ready ? '<span class="go">À lancer maintenant</span>' : 'Possible à ' + clock(a.start) + ' (dans ' + dur(a.start) + ')'}</div>
-            <div class="now">${esc(a.act)}</div>${a.extra ? `<div class="mute">${esc(a.extra)}</div>` : ''}
-            <div class="mute">${kf(a.c[0])} M · ${kf(a.c[1])} C · ${kf(a.c[2])} D · ${dur(a.time)} · rentable en ${dur(a.pay)}</div>
-            <table>${pl.slice(1).map(x => `<tr><td>${x.start <= 0.0001 ? 'Ensuite' : clock(x.start)}</td><td>${esc(x.act)}${x.extra ? '<div class="mute">' + esc(x.extra) + '</div>' : ''}</td><td class="n mute">${dur(x.pay)}</td></tr>`).join('')}</table>`;
-          highlight(a);
-          body += advice(p, a, ready);
+          const a = pl[0], ready = a.start <= 0.0001, st = stockNowS(p);
+          const chip = (v, i) => v ? `<span class="${st[i] < v ? 'lack' : ''}"><i class="dot" style="background:${['#c7cdd8', '#6cc6ff', '#45dcb4'][i]}"></i>${kf(v)}</span>` : '';
+          main = `<div class="card"><div class="st ${a.urgent ? 'urg' : ready ? 'go' : 'wait'}">${a.urgent ? 'Urgent · ' : ''}${ready ? 'Maintenant' : 'À ' + clock(a.start) + ' · dans ' + dur(a.start)}</div>
+            <div class="act">${esc(a.act)}</div>${a.extra ? `<div class="mute">${esc(a.extra)}</div>` : ''}
+            <div class="chips">${a.c.map(chip).join('')}<span class="mute">${dur(a.time)} · rentable en ${dur(a.pay)}</span></div></div>`;
+          planHtml = pl.slice(1).map((x, i) => `<div class="pl"><span class="rk">${i + 2}</span><span class="mute">${x.start <= 0.0001 ? 'prêt' : clock(x.start)}</span><span>${esc(x.act)}${x.extra ? `<div class="mute" style="font-size:11px">${esc(x.extra)}</div>` : ''}</span><span class="n">${dur(x.pay)}</span></div>`).join('');
+          alerts = advice(p, a, ready);
           notifyReady(p, a, ready);
         }
       }
     }
-    const tm = Object.values(D.timers || {}).filter(t => t.end > Date.now()).sort((a, b) => a.end - b.end);
-    if (tm.length) body += `<div class="mute" style="margin-top:6px">En cours : ${tm.map(t => esc((t.planet ? t.planet + ' · ' : '') + t.what) + ' → ' + clock((t.end - Date.now()) / 36e5)).join(' ; ')}</div>`;
+    badges(pl);
+    const tm = Object.values(D.timers || {}).filter(t => t.end > Date.now()).sort((x, y) => x.end - y.end);
     const nA = (p.arr || []).filter(x => x.at > Date.now());
-    if (nA.length) body += `<div class="mute" style="margin-top:6px">Arrivages pris en compte : ${nA.map(x => clock((x.at - Date.now()) / 36e5) + ' (' + kf(x.m + x.c + x.d) + ')').join(', ')}</div>`;
-    box.innerHTML = `<div class="h"><span>OGame Conseil · ${esc(p.name)}</span><span>${S.open ? '▾' : '▸'}</span></div>` + (S.open ? `<div class="b">${body}
-      <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+    box.innerHTML = head + `<div class="sec">${main}</div>` +
+      (planHtml ? `<div class="sec"><h4>Ensuite</h4>${planHtml}</div>` : '') +
+      (alerts.length ? `<div class="sec"><h4>Conseils et alertes</h4>${alerts.map(t => `<div class="al">${t}</div>`).join('')}</div>` : '') +
+      (tm.length || nA.length ? `<div class="sec">${tm.length ? `<h4>En cours</h4>${tm.map(t => `<div class="al">${esc((t.planet ? t.planet + ' · ' : '') + t.what)} <span class="mute">→ ${clock((t.end - Date.now()) / 36e5)}</span></div>`).join('')}` : ''}${nA.length ? `<h4 style="margin-top:6px">Arrivages</h4>${nA.map(x => `<div class="al">${clock((x.at - Date.now()) / 36e5)} <span class="mute">· ${kf(x.m)} M · ${kf(x.c)} C · ${kf(x.d)} D</span></div>`).join('')}` : ''}</div>` : '') +
+      `<div class="sec"><details><summary>Réglages</summary><div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
         <select data-k="cls" title="Classe"><option value="collector">Collecteur</option><option value="general">Général</option><option value="discoverer">Explorateur</option></select>
         <label class="mute">Éco x<input data-k="speed" type="number" min="1" max="10" style="width:42px"></label>
-        <button data-a="copy" title="Copier les données pour le site OGame Conseil">Copier pour le site</button>
-        <button data-a="sound" title="Son à la fin des constructions">${S.sound === false ? '🔇 Son coupé' : '🔔 Son activé'}</button>
-      </div><div class="mute" data-msg style="margin-top:4px"></div>
-      <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v1.7</div>${P.calib ? `<div class="mute" style="font-size:11px">Calibrage sur ta production réelle : M ×${P.calib[0].toFixed(2)} · C ×${P.calib[1].toFixed(2)} · D ×${P.calib[2].toFixed(2)}</div>` : '<div class="mute" style="font-size:11px">Ouvre « Paramétrage de la production » pour caler les calculs sur ta production réelle.</div>'}</div>` : '');
+        <button class="bt" data-a="sound">${S.sound === false ? '🔇 Son coupé' : '🔔 Son activé'}</button>
+        <button class="bt" data-a="badges">${S.badges === false ? 'Repères : non' : 'Repères : oui'}</button>
+        <button class="bt" data-a="copy">Copier pour le site</button></div><div class="mute" data-msg style="margin-top:4px"></div>
+        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v1.8</div>
+        ${P.calib ? `<div class="mute" style="font-size:11px">Calibrage : M ×${P.calib[0].toFixed(2)} · C ×${P.calib[1].toFixed(2)} · D ×${P.calib[2].toFixed(2)}</div>` : '<div class="mute" style="font-size:11px">Ouvre « Paramétrage de la production » pour caler les calculs sur ta production réelle.</div>'}
+      </details></div>`;
     const sel = box.querySelector('[data-k=cls]'); if (sel) sel.value = S.cls;
     const inp = box.querySelector('[data-k=speed]'); if (inp) inp.value = S.speed || 1;
   }
 
-  function highlight(a) {
-    document.querySelectorAll('.ogc-hl').forEach(e => e.classList.remove('ogc-hl'));
-    document.querySelectorAll('.ogc-tag').forEach(e => e.remove());
-    if (a.start > 0.0001) return;
-    const keys = [a.key];
-    const li = document.querySelector(`[data-technology="${TECH[keys[0]]}"]`);
-    if (li) { li.classList.add('ogc-hl'); const t = document.createElement('span'); t.className = 'ogc-tag'; t.textContent = 'Conseil'; li.appendChild(t); }
+  // repères sur les tuiles des bâtiments : rang dans le plan, disponibilité, rentabilité
+  function badges(pl) {
+    document.querySelectorAll('.ogc-badge').forEach(e => e.remove());
+    document.querySelectorAll('.ogc-on,.ogc-soon').forEach(e => e.classList.remove('ogc-on', 'ogc-soon'));
+    if (S.badges === false) return;
+    const seen = new Set();
+    pl.forEach((x, i) => {
+      const key = x.key === 'energy' ? (/satellite/.test(x.extra) ? 'sats' : 'solar') : x.key, id = TECH[key];
+      if (!id || seen.has(id)) return; seen.add(id);
+      const li = document.querySelector(`[data-technology="${id}"]`); if (!li) return;
+      if (getComputedStyle(li).position === 'static') li.style.position = 'relative';
+      const ready = x.start <= 0.0001;
+      if (i === 0) li.classList.add(ready ? 'ogc-on' : 'ogc-soon');
+      const b = document.createElement('div'); b.className = 'ogc-badge';
+      const lv = LVL(x.act);
+      b.innerHTML = `<b class="${i === 0 ? (ready ? '' : 'w') : 'o'}">#${i + 1}${lv ? ' → ' + lv : ''}</b><span>${ready ? 'prêt' : esc(clock(x.start))}</span><span>rentable ${esc(dur(x.pay))}</span>`;
+      li.appendChild(b);
+    });
   }
 
   box.addEventListener('click', e => {
-    if (e.target.closest('.h')) { S.open = !S.open; save(); safeRender(); return; }
+    const act = e.target.closest('[data-a]')?.dataset.a;
+    if (act === 'fold') { S.open = !S.open; save(); safeRender(); return; }
+    if (act === 'side') { S.side = S.side === 'left' ? 'right' : 'left'; save(); safeRender(); return; }
+    if (act === 'badges') { S.badges = S.badges === false; save(); safeRender(); return; }
     if (e.target.dataset.a === 'sound') { S.sound = S.sound === false; save(); if (S.sound) beep(); safeRender(); return; }
     if (e.target.dataset.a === 'copy') {
       const data = JSON.stringify({ ...exportData(D), cur: 'p' + pid });
@@ -425,7 +474,8 @@
   setInterval(safeRender, 60000);
   // la liste des flottes se charge après la page : on la relit quand elle change
   let evT = null;
-  const evObs = new MutationObserver(() => { clearTimeout(evT); evT = setTimeout(() => { if (readEvents()) safeRender(); }, 500); });
+  const mine = n => n && n.nodeType === 1 ? (n.id === 'ogc' || n.classList?.contains('ogc-badge') || !!n.closest?.('#ogc')) : (n?.parentElement ? mine(n.parentElement) : false);
+  const evObs = new MutationObserver(recs => { if (recs.every(r => mine(r.target) || [...r.addedNodes, ...r.removedNodes].every(mine))) return; clearTimeout(evT); evT = setTimeout(() => { if (readEvents()) safeRender(); }, 500); });
   evObs.observe(document.body, { childList: true, subtree: true });
   if (readEvents()) safeRender();
   readCountdowns(); safeRender(); setTimeout(() => { readCountdowns(); safeRender(); }, 2000);
