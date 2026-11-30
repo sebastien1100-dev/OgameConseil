@@ -29,6 +29,10 @@ Ce qu'il apporte en plus :
 - notification quand la prochaine construction devient possible
 - alerte sonore et notification à la fin des constructions (bâtiments, recherches, formes de vie, chantier spatial)
 - panneau latéral lisible (repliable, à gauche ou à droite) et repères #1, #2… sur les tuiles des bâtiments
+- sur chaque tuile : ce qu'il manque pour le niveau suivant et l'heure à laquelle il sera possible
+- liste des planètes enrichie (prêt / prochaine heure / chantier en cours / hangar plein)
+- barre de ressources enrichie (production par heure, temps avant hangar plein), état dans le titre de l'onglet
+- résumé de l'empire dans le panneau et mode compact (optionnel)
 
 **Lecture et affichage uniquement** : le script ne clique sur rien, ne remplit aucun formulaire et n'envoie aucune requête au serveur du jeu.
 

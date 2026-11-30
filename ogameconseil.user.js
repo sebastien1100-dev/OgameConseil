@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         OGame Conseil
 // @namespace    https://sebastien1100-dev.github.io/OgameConseil/
-// @version      1.8.0
+// @version      1.9.0
 // @description  Lit les pages OGame que tu affiches, montre la prochaine construction la plus rentable et envoie les données au site OGame Conseil. Lecture et affichage uniquement : aucun clic, aucune requête au jeu.
 // @author       sebastien1100-dev
 // @match        https://*.ogame.gameforge.com/game/index.php*
@@ -217,6 +217,12 @@
   const COST = { mm: L => [60 * 1.5 ** L, 15 * 1.5 ** L, 0], cm: L => [48 * 1.6 ** L, 24 * 1.6 ** L, 0], dm: L => [225 * 1.5 ** L, 75 * 1.5 ** L, 0], solar: L => [75 * 1.5 ** L, 30 * 1.5 ** L, 0],
     sm: L => [1000 * 2 ** L, 0, 0], sc: L => [1000 * 2 ** L, 500 * 2 ** L, 0], sd: L => [1000 * 2 ** L, 1000 * 2 ** L, 0], plasma: L => [2000 * 2 ** L, 4000 * 2 ** L, 1000 * 2 ** L] };
   const NAME = { mm: 'Mine de métal', cm: 'Mine de cristal', dm: 'Synthétiseur de deutérium', solar: 'Centrale solaire', sm: 'Hangar de métal', sc: 'Hangar de cristal', sd: 'Réservoir de deutérium' };
+  // coûts du niveau suivant pour les autres bâtiments et recherches (détails sur les tuiles)
+  const XCOST = { fusion: L => [900 * 1.8 ** L, 360 * 1.8 ** L, 180 * 1.8 ** L], robot: L => [400 * 2 ** L, 120 * 2 ** L, 200 * 2 ** L], nanite: L => [1e6 * 2 ** L, 5e5 * 2 ** L, 1e5 * 2 ** L],
+    yard: L => [400 * 2 ** L, 200 * 2 ** L, 100 * 2 ** L], lab: L => [200 * 2 ** L, 400 * 2 ** L, 200 * 2 ** L], energyTech: L => [0, 800 * 2 ** L, 400 * 2 ** L],
+    astro: L => [4000 * 1.75 ** L, 8000 * 1.75 ** L, 4000 * 1.75 ** L], computer: L => [0, 400 * 2 ** L, 600 * 2 ** L] };
+  const DET = { 1: 'mm', 2: 'cm', 3: 'dm', 4: 'solar', 12: 'fusion', 22: 'sm', 23: 'sc', 24: 'sd', 14: 'robot', 15: 'nanite', 21: 'yard', 31: 'lab', 113: 'energyTech', 122: 'plasma', 124: 'astro', 108: 'computer' };
+  const RESEARCH_KEYS = ['energyTech', 'plasma', 'astro', 'computer'];
   const TECH = { mm: 1, cm: 2, dm: 3, solar: 4, sm: 22, sc: 23, sd: 24, sats: 212, plasma: 122 };
   const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
   const bTime = (c, p) => (c[0] + c[1]) / (2500 * (1 + p.robot) * 2 ** p.nanite * sp());
@@ -261,7 +267,7 @@
     let p = { ...p0 }, pl = S.plasma, now = 0;
     // file de construction occupée dans le jeu : on attend la fin du chantier en cours
     const T = D.timers || {}, left = t => t && t.end > Date.now() ? (t.end - Date.now()) / 36e5 : 0;
-    let bFree = left(T['building:' + pid]), rFree = left(T.research);
+    let bFree = left(T['building:' + (p0._id || pid)]), rFree = left(T.research);
     let st = [p0.stock.m, p0.stock.c, p0.stock.d];
     const h0 = (Date.now() - p0.stockAt) / 36e5, pr0 = prodOf(p0);
     st = st.map((v, i) => v + Math.max(0, pr0[i]) * Math.max(0, h0));
@@ -328,7 +334,17 @@
   .ogc-badge{position:absolute;left:3px;top:3px;z-index:6;pointer-events:none;display:flex;flex-direction:column;align-items:flex-start;gap:2px;font:bold 11px/1.1 Arial,sans-serif}
   .ogc-badge b{background:#ff8a5b;color:#1a0d06;border-radius:4px;padding:2px 5px;font-size:12px}
   .ogc-badge b.w{background:#ffd36b}.ogc-badge b.o{background:#2a335a;color:#fff}
-  .ogc-badge span{background:rgba(10,13,25,.88);color:#e6eaf5;border-radius:4px;padding:2px 4px;font-weight:normal;white-space:nowrap}`;
+  .ogc-badge span{background:rgba(10,13,25,.88);color:#e6eaf5;border-radius:4px;padding:2px 4px;font-weight:normal;white-space:nowrap}
+  .ogc-det{position:absolute;left:3px;bottom:20px;z-index:6;pointer-events:none;display:flex;flex-direction:column;align-items:flex-start;gap:1px;font:10px/1.15 Arial,sans-serif}
+  .ogc-det span{background:rgba(10,13,25,.88);color:#e6eaf5;border-radius:3px;padding:1px 4px;white-space:nowrap}
+  .ogc-det .ok{color:#45dcb4;font-weight:bold}.ogc-det .ko{color:#ff6b7a}
+  .ogc-pls{position:absolute;left:2px;bottom:1px;z-index:6;pointer-events:none;font:bold 10px/1.2 Arial,sans-serif;background:rgba(10,13,25,.88);color:#e6eaf5;border-radius:3px;padding:0 3px;white-space:nowrap}
+  .ogc-pls .ok{color:#45dcb4}.ogc-pls .ko{color:#ff6b7a}.ogc-pls .w{color:#ffd36b}
+  .ogc-rb{position:absolute;left:0;right:0;top:100%;z-index:6;pointer-events:none;text-align:center;font:10px/1.2 Arial,sans-serif;color:#c7cdd8;white-space:nowrap;text-shadow:0 1px 2px #000}
+  .ogc-rb.ko{color:#ff6b7a;font-weight:bold}.ogc-rb.w{color:#ffd36b}
+  #ogc table.emp{width:100%;border-collapse:collapse;font-size:12px}#ogc table.emp td{padding:3px 2px;border-top:1px solid #1d2546}#ogc table.emp td.n{text-align:right}
+  body.ogc-compact #planet{height:64px!important;min-height:0!important;background-position:center!important;background-size:cover!important;overflow:hidden!important}
+  body.ogc-compact #banner_skyscraper,body.ogc-compact #bannerSkyscrapercomponent,body.ogc-compact .adsBanner,body.ogc-compact #promoBanner{display:none!important}`;
   document.head.appendChild(css);
   const box = document.createElement('div'); box.id = 'ogc'; document.body.appendChild(box);
   const stopProp = e => e.stopPropagation(); ['keydown', 'keyup', 'keypress'].forEach(ev => box.addEventListener(ev, stopProp));
@@ -386,12 +402,84 @@
   }
 
   const LVL = t => (String(t).match(/(\d+)\s*$/) || [])[1];
+  const baseTitle = document.title;
+  const relPos = el => { if (el && getComputedStyle(el).position === 'static') el.style.position = 'relative'; };
+  const complete = x => x && x.type !== 'moon' && !missing(x).length;
+  // état d'une planète : prochaine action, chantier en cours, hangar plein
+  function status(id) {
+    const x = D.planets[id]; if (!complete(x)) return null;
+    const pl = plan({ ...x, _id: id }, 1), t = (D.timers || {})['building:' + id];
+    const st = stockNowS(x), full = [0, 1, 2].some(i => st[i] >= capOf([x.sm, x.sc, x.sd][i]));
+    return { next: pl[0] || null, build: t && t.end > Date.now() ? t : null, full, prod: prodOf(x), st };
+  }
+  function planetList() {
+    document.querySelectorAll('.ogc-pls').forEach(e => e.remove());
+    document.querySelectorAll('#planetList .smallplanet[id^="planet-"]').forEach(el => {
+      const st = status(el.id.replace('planet-', '')); if (!st) return;
+      const parts = [];
+      if (st.full) parts.push('<span class="ko">⚠</span>');
+      if (st.build) parts.push('🔨 ' + esc(clock((st.build.end - Date.now()) / 36e5)));
+      else if (st.next) parts.push(st.next.start <= 0.0001 ? '<span class="ok">✓ prêt</span>' : '<span class="w">⏳ ' + esc(clock(st.next.start)) + '</span>');
+      if (!parts.length) return;
+      relPos(el); const d = document.createElement('div'); d.className = 'ogc-pls'; d.innerHTML = parts.join(' '); el.appendChild(d);
+    });
+  }
+  function resourceBar() {
+    document.querySelectorAll('.ogc-rb').forEach(e => e.remove());
+    const x = D.planets[pid]; if (!complete(x)) return;
+    const pr = prodOf(x), st = stockNowS(x), cp = [capOf(x.sm), capOf(x.sc), capOf(x.sd)];
+    ['resources_metal', 'resources_crystal', 'resources_deuterium'].forEach((id, i) => {
+      const el = document.getElementById(id); if (!el) return;
+      const host = el.closest('[id$="_box"]') || el.parentElement; relPos(host);
+      const h = pr[i] > 0 ? (cp[i] - st[i]) / pr[i] : Infinity, full = st[i] >= cp[i];
+      const d = document.createElement('div'); d.className = 'ogc-rb' + (full ? ' ko' : h < 8 ? ' w' : '');
+      d.innerHTML = esc((pr[i] >= 0 ? '+' : '') + kf(pr[i]) + '/h') + '<br>' + esc(full ? 'PLEIN' : isFinite(h) ? 'plein ' + dur(h) : '');
+      host.appendChild(d);
+    });
+  }
+  function tileDetails() {
+    document.querySelectorAll('.ogc-det').forEach(e => e.remove());
+    const x = D.planets[pid]; if (!complete(x) || S.badges === false) return;
+    const st = stockNowS(x), pr = prodOf(x);
+    document.querySelectorAll('[data-technology]').forEach(li => {
+      const k = DET[li.getAttribute('data-technology')]; if (!k) return;
+      const lv = RESEARCH_KEYS.includes(k) ? S[k] : x[k]; if (lv == null) return;
+      const c = (COST[k] || XCOST[k])(lv);
+      const lack = [0, 1, 2].map(i => Math.max(0, c[i] - st[i]));
+      const d = document.createElement('div'); d.className = 'ogc-det';
+      if (!lack.some(v => v > 0)) d.innerHTML = '<span class="ok">✓ prêt</span>';
+      else {
+        const t = Math.max(...[0, 1, 2].map(i => lack[i] > 0 ? (pr[i] > 0 ? lack[i] / pr[i] : Infinity) : 0));
+        d.innerHTML = `<span class="ko">manque ${lack.map((v, i) => v > 0 ? kf(v) + ' ' + 'MCD'[i] : '').filter(Boolean).join(' ')}</span><span>${isFinite(t) ? 'à ' + esc(clock(t)) : 'production nulle'}</span>`;
+      }
+      relPos(li); li.appendChild(d);
+    });
+  }
+  function tabTitle(a) {
+    let pre = '';
+    if (a) pre = a.start <= 0.0001 ? '✓ Prêt · ' : '⏳ ' + dur(a.start) + ' · ';
+    document.title = pre + baseTitle;
+  }
+  function empire() {
+    const ids = Object.keys(D.planets).filter(id => complete(D.planets[id])); if (!ids.length) return '';
+    let T = [0, 0, 0], ST = [0, 0, 0];
+    const rows = ids.map(id => { const st = status(id); st.prod.forEach((v, i) => T[i] += v); st.st.forEach((v, i) => ST[i] += v);
+      const x = D.planets[id], nx = st.build ? '🔨 ' + clock((st.build.end - Date.now()) / 36e5) : st.next ? (st.next.start <= 0.0001 ? '<span class="go">✓ prêt</span>' : '⏳ ' + clock(st.next.start)) : '';
+      return `<tr><td>${esc(x.name)}${st.full ? ' <span class="bad">⚠</span>' : ''}</td><td class="n">${kf(mse(...st.prod))}/h</td><td class="n">${nx}</td></tr>`; }).join('');
+    return `<details${/component=overview/.test(location.search) ? ' open' : ''}><summary>Empire · ${ids.length} planète${ids.length > 1 ? 's' : ''}</summary>
+      <div style="margin-top:6px" class="mute">Production : ${kf(T[0])} M · ${kf(T[1])} C · ${kf(T[2])} D /h<br>Par jour : ${kf(T[0] * 24)} M · ${kf(T[1] * 24)} C · ${kf(T[2] * 24)} D<br>En stock : ${kf(ST[0])} M · ${kf(ST[1])} C · ${kf(ST[2])} D</div>
+      <table class="emp">${rows}</table></details>`;
+  }
   function render() {
     const p = D.planets[pid], side = S.side === 'left' ? 'l' : 'r';
     box.className = side + (S.open ? '' : ' mini');
     const head = `<div class="top"><div class="ttl">OGame Conseil ${S.open ? `<small>· ${esc(p.name)}${p.coords ? ' [' + esc(p.coords) + ']' : ''}</small>` : ''}</div>
       ${S.open ? '<button class="ib" data-a="side" title="Changer de côté">⇆</button>' : ''}<button class="ib" data-a="fold" title="${S.open ? 'Replier' : 'Déplier'}">${S.open ? '—' : '▸'}</button></div>`;
-    if (!S.open) { box.innerHTML = head; return; }
+    if (!S.open) {
+      const pl0 = complete(p) ? plan(p, 8) : [];
+      badges(pl0); tileDetails(); planetList(); resourceBar(); tabTitle(pl0[0]); document.body.classList.toggle('ogc-compact', S.compact === true);
+      box.innerHTML = head; return;
+    }
     let main = '', planHtml = '', alerts = [], pl = [];
     if (p.type === 'moon') main = '<div class="mute">Lune : pas de mines ici. Passe sur une planète pour voir les conseils.</div>';
     else {
@@ -412,20 +500,24 @@
         }
       }
     }
-    badges(pl);
+    badges(pl); tileDetails(); planetList(); resourceBar(); tabTitle(pl[0]);
+    document.body.classList.toggle('ogc-compact', S.compact === true);
+    const emp = empire();
     const tm = Object.values(D.timers || {}).filter(t => t.end > Date.now()).sort((x, y) => x.end - y.end);
     const nA = (p.arr || []).filter(x => x.at > Date.now());
     box.innerHTML = head + `<div class="sec">${main}</div>` +
       (planHtml ? `<div class="sec"><h4>Ensuite</h4>${planHtml}</div>` : '') +
       (alerts.length ? `<div class="sec"><h4>Conseils et alertes</h4>${alerts.map(t => `<div class="al">${t}</div>`).join('')}</div>` : '') +
       (tm.length || nA.length ? `<div class="sec">${tm.length ? `<h4>En cours</h4>${tm.map(t => `<div class="al">${esc((t.planet ? t.planet + ' · ' : '') + t.what)} <span class="mute">→ ${clock((t.end - Date.now()) / 36e5)}</span></div>`).join('')}` : ''}${nA.length ? `<h4 style="margin-top:6px">Arrivages</h4>${nA.map(x => `<div class="al">${clock((x.at - Date.now()) / 36e5)} <span class="mute">· ${kf(x.m)} M · ${kf(x.c)} C · ${kf(x.d)} D</span></div>`).join('')}` : ''}</div>` : '') +
+      (emp ? `<div class="sec">${emp}</div>` : '') +
       `<div class="sec"><details><summary>Réglages</summary><div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
         <select data-k="cls" title="Classe"><option value="collector">Collecteur</option><option value="general">Général</option><option value="discoverer">Explorateur</option></select>
         <label class="mute">Éco x<input data-k="speed" type="number" min="1" max="10" style="width:42px"></label>
         <button class="bt" data-a="sound">${S.sound === false ? '🔇 Son coupé' : '🔔 Son activé'}</button>
         <button class="bt" data-a="badges">${S.badges === false ? 'Repères : non' : 'Repères : oui'}</button>
+        <button class="bt" data-a="compact">${S.compact ? 'Mode compact : oui' : 'Mode compact : non'}</button>
         <button class="bt" data-a="copy">Copier pour le site</button></div><div class="mute" data-msg style="margin-top:4px"></div>
-        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v1.8</div>
+        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v1.9</div>
         ${P.calib ? `<div class="mute" style="font-size:11px">Calibrage : M ×${P.calib[0].toFixed(2)} · C ×${P.calib[1].toFixed(2)} · D ×${P.calib[2].toFixed(2)}</div>` : '<div class="mute" style="font-size:11px">Ouvre « Paramétrage de la production » pour caler les calculs sur ta production réelle.</div>'}
       </details></div>`;
     const sel = box.querySelector('[data-k=cls]'); if (sel) sel.value = S.cls;
@@ -457,6 +549,7 @@
     if (act === 'fold') { S.open = !S.open; save(); safeRender(); return; }
     if (act === 'side') { S.side = S.side === 'left' ? 'right' : 'left'; save(); safeRender(); return; }
     if (act === 'badges') { S.badges = S.badges === false; save(); safeRender(); return; }
+    if (act === 'compact') { S.compact = !S.compact; save(); safeRender(); return; }
     if (e.target.dataset.a === 'sound') { S.sound = S.sound === false; save(); if (S.sound) beep(); safeRender(); return; }
     if (e.target.dataset.a === 'copy') {
       const data = JSON.stringify({ ...exportData(D), cur: 'p' + pid });
@@ -474,7 +567,7 @@
   setInterval(safeRender, 60000);
   // la liste des flottes se charge après la page : on la relit quand elle change
   let evT = null;
-  const mine = n => n && n.nodeType === 1 ? (n.id === 'ogc' || n.classList?.contains('ogc-badge') || !!n.closest?.('#ogc')) : (n?.parentElement ? mine(n.parentElement) : false);
+  const mine = n => n && n.nodeType === 1 ? (n.id === 'ogc' || ['ogc-badge', 'ogc-det', 'ogc-pls', 'ogc-rb'].some(c => n.classList?.contains(c)) || !!n.closest?.('#ogc')) : (n?.parentElement ? mine(n.parentElement) : false);
   const evObs = new MutationObserver(recs => { if (recs.every(r => mine(r.target) || [...r.addedNodes, ...r.removedNodes].every(mine))) return; clearTimeout(evT); evT = setTimeout(() => { if (readEvents()) safeRender(); }, 500); });
   evObs.observe(document.body, { childList: true, subtree: true });
   if (readEvents()) safeRender();
