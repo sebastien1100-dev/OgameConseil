@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         OGame Conseil
 // @namespace    https://sebastien1100-dev.github.io/OgameConseil/
-// @version      1.5.0
+// @version      1.6.0
 // @description  Lit les pages OGame que tu affiches, montre la prochaine construction la plus rentable et envoie les données au site OGame Conseil. Lecture et affichage uniquement : aucun clic, aucune requête au jeu.
 // @author       sebastien1100-dev
 // @match        https://*.ogame.gameforge.com/game/index.php*
@@ -139,6 +139,53 @@
     Object.keys(D.planets).forEach(id => { D.planets[id].arr = found[id] || []; });
     D.eventsAt = Date.now(); save();
     return true;
+  }
+
+  // ---------- constructions en cours : comptes à rebours affichés par le jeu ----------
+  const secsOf = t => { let n = 0; String(t || '').replace(/(\d+)\s*(sem|j|d|h|m|s)/gi, (_, v, u) => { n += Number(v) * ({ sem: 604800, j: 86400, d: 86400, h: 3600, m: 60, s: 1 }[u.toLowerCase()]); }); return n; };
+  const BOX = { building: 'Bâtiment', research: 'Recherche', lfbuilding: 'Forme de vie', lfresearch: 'Recherche forme de vie', shipyard: 'Chantier spatial' };
+  function readCountdowns() {
+    D.timers = D.timers || {};
+    Object.keys(BOX).forEach(type => {
+      const box = document.getElementById('productionbox' + type + 'component'); if (!box) return;
+      const key = type === 'research' || type === 'lfresearch' ? type : type + ':' + pid;
+      const cd = box.querySelector('[data-end], .countdown, time');
+      if (!cd) { delete D.timers[key]; return; }
+      const de = Number(cd.getAttribute('data-end'));
+      let end = de > 1e9 ? de * 1000 : 0;
+      if (!end) { const sec = secsOf(cd.textContent); if (sec) end = Date.now() + sec * 1000; }
+      if (!end) return;
+      const what = (box.querySelector('img[alt]')?.getAttribute('alt') || box.querySelector('.queuePic, a[title]')?.getAttribute('title') || BOX[type]).replace(/<[^>]+>/g, '').trim();
+      const old = D.timers[key];
+      if (!old || Math.abs(old.end - end) > 15000) D.timers[key] = { end, what, type: BOX[type], planet: type.includes('research') ? '' : P.name };
+    });
+    save();
+  }
+  // son : trois bips (Web Audio, aucun fichier externe)
+  let actx = null;
+  const beep = () => {
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === 'suspended') actx.resume();
+      [0, 0.25, 0.5].forEach((t, i) => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = [660, 880, 990][i]; o.connect(g); g.connect(actx.destination);
+        const t0 = actx.currentTime + t; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.25, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22); o.start(t0); o.stop(t0 + 0.24); });
+    } catch (e) { /* son indisponible */ }
+  };
+  function checkTimers() {
+    const fresh = load(); D.timers = fresh.timers || {}; D.rang = fresh.rang || {};
+    const now = Date.now(); let changed = false;
+    Object.entries(D.timers).forEach(([k, t]) => {
+      if (t.end > now) return;
+      const id = k + ':' + Math.round(t.end / 60000);
+      if (now - t.end < 10 * 60000 && !D.rang[id]) {
+        D.rang[id] = now;
+        if (S.sound !== false) beep();
+        if (typeof GM_notification === 'function') { try { GM_notification({ title: 'OGame Conseil · construction terminée', text: (t.planet ? t.planet + ' : ' : '') + t.what, timeout: 15000 }); } catch (e) { /* */ } }
+      }
+      delete D.timers[k]; changed = true;
+    });
+    Object.keys(D.rang).forEach(k => { if (now - D.rang[k] > 86400000) delete D.rang[k]; });
+    if (changed) { const cur = load(); cur.timers = D.timers; cur.rang = D.rang; GM_setValue(KEY, cur); }
   }
 
   // ---------- calculs (mêmes formules que le site OGame Conseil) ----------
@@ -333,6 +380,8 @@
         }
       }
     }
+    const tm = Object.values(D.timers || {}).filter(t => t.end > Date.now()).sort((a, b) => a.end - b.end);
+    if (tm.length) body += `<div class="mute" style="margin-top:6px">En cours : ${tm.map(t => esc((t.planet ? t.planet + ' · ' : '') + t.what) + ' → ' + clock((t.end - Date.now()) / 36e5)).join(' ; ')}</div>`;
     const nA = (p.arr || []).filter(x => x.at > Date.now());
     if (nA.length) body += `<div class="mute" style="margin-top:6px">Arrivages pris en compte : ${nA.map(x => clock((x.at - Date.now()) / 36e5) + ' (' + kf(x.m + x.c + x.d) + ')').join(', ')}</div>`;
     box.innerHTML = `<div class="h"><span>OGame Conseil · ${esc(p.name)}</span><span>${S.open ? '▾' : '▸'}</span></div>` + (S.open ? `<div class="b">${body}
@@ -340,8 +389,9 @@
         <select data-k="cls" title="Classe"><option value="collector">Collecteur</option><option value="general">Général</option><option value="discoverer">Explorateur</option></select>
         <label class="mute">Éco x<input data-k="speed" type="number" min="1" max="10" style="width:42px"></label>
         <button data-a="copy" title="Copier les données pour le site OGame Conseil">Copier pour le site</button>
+        <button data-a="sound" title="Son à la fin des constructions">${S.sound === false ? '🔇 Son coupé' : '🔔 Son activé'}</button>
       </div><div class="mute" data-msg style="margin-top:4px"></div>
-      <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v1.5</div>${P.calib ? `<div class="mute" style="font-size:11px">Calibrage sur ta production réelle : M ×${P.calib[0].toFixed(2)} · C ×${P.calib[1].toFixed(2)} · D ×${P.calib[2].toFixed(2)}</div>` : '<div class="mute" style="font-size:11px">Ouvre « Paramétrage de la production » pour caler les calculs sur ta production réelle.</div>'}</div>` : '');
+      <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v1.6</div>${P.calib ? `<div class="mute" style="font-size:11px">Calibrage sur ta production réelle : M ×${P.calib[0].toFixed(2)} · C ×${P.calib[1].toFixed(2)} · D ×${P.calib[2].toFixed(2)}</div>` : '<div class="mute" style="font-size:11px">Ouvre « Paramétrage de la production » pour caler les calculs sur ta production réelle.</div>'}</div>` : '');
     const sel = box.querySelector('[data-k=cls]'); if (sel) sel.value = S.cls;
     const inp = box.querySelector('[data-k=speed]'); if (inp) inp.value = S.speed || 1;
   }
@@ -357,6 +407,7 @@
 
   box.addEventListener('click', e => {
     if (e.target.closest('.h')) { S.open = !S.open; save(); safeRender(); return; }
+    if (e.target.dataset.a === 'sound') { S.sound = S.sound === false; save(); if (S.sound) beep(); safeRender(); return; }
     if (e.target.dataset.a === 'copy') {
       const data = JSON.stringify({ ...exportData(D), cur: 'p' + pid });
       const msg = box.querySelector('[data-msg]');
@@ -376,4 +427,6 @@
   const evObs = new MutationObserver(() => { clearTimeout(evT); evT = setTimeout(() => { if (readEvents()) safeRender(); }, 500); });
   evObs.observe(document.body, { childList: true, subtree: true });
   if (readEvents()) safeRender();
+  readCountdowns(); safeRender(); setTimeout(() => { readCountdowns(); safeRender(); }, 2000);
+  setInterval(checkTimers, 5000);
 })();
