@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         OGame Conseil
 // @namespace    https://sebastien1100-dev.github.io/OgameConseil/
-// @version      1.2.0
+// @version      1.3.0
 // @description  Lit les pages OGame que tu affiches, montre la prochaine construction la plus rentable et envoie les données au site OGame Conseil. Lecture et affichage uniquement : aucun clic, aucune requête au jeu.
 // @author       sebastien1100-dev
 // @match        https://*.ogame.gameforge.com/game/index.php*
@@ -29,7 +29,7 @@
   // export au format du site OGame Conseil
   const exportData = d => {
     const lab = Math.max(0, ...Object.values(d.planets).map(x => x.lab || 0));
-    const planets = Object.entries(d.planets).filter(([, x]) => x.type !== 'moon' && x.mm != null).map(([id, x]) => ({ id: 'p' + id, name: x.name, coords: x.coords, temp: x.temp, mm: x.mm, cm: x.cm, dm: x.dm, solar: x.solar || 0, fusion: x.fusion || 0, sats: x.sats || 0, crawlers: x.crawlers || 0, robot: x.robot || 0, nanite: x.nanite || 0, yard: x.yard || 0, sm: x.sm || 0, sc: x.sc || 0, sd: x.sd || 0, stock: x.stock || { m: 0, c: 0, d: 0 }, stockAt: x.stockAt || Date.now() }));
+    const planets = Object.entries(d.planets).filter(([, x]) => x.type !== 'moon' && x.mm != null).map(([id, x]) => ({ id: 'p' + id, name: x.name, coords: x.coords, temp: x.temp, mm: x.mm, cm: x.cm, dm: x.dm, solar: x.solar || 0, fusion: x.fusion || 0, sats: x.sats || 0, crawlers: x.crawlers || 0, robot: x.robot || 0, nanite: x.nanite || 0, yard: x.yard || 0, sm: x.sm || 0, sc: x.sc || 0, sd: x.sd || 0, stock: x.stock || { m: 0, c: 0, d: 0 }, stockAt: x.stockAt || Date.now(), calib: x.calib || null }));
     return { settings: { cls: d.settings.cls, speed: d.settings.speed || 1, plasma: d.settings.plasma, energyTech: d.settings.energyTech, lab }, planets, syncedAt: Date.now() };
   };
 
@@ -57,13 +57,25 @@
   const sel = document.querySelector('#planetList .hightlightPlanet, #planetList .hightlightMoon, #planetList .smallplanet .active')?.closest('[id^="planet-"]');
   const pid = meta('ogame-planet-id') || new URLSearchParams(location.search).get('cp') || (sel ? sel.id.replace('planet-', '') : '') ||
     (document.querySelectorAll('#planetList [id^="planet-"]').length === 1 ? document.querySelector('#planetList [id^="planet-"]').id.replace('planet-', '') : '');
-  const DIAG = { pid: !!pid, res: false, lv: 0, temp: false };
+  const DIAG = { pid: !!pid, res: false, lv: 0, temp: false, real: false };
   if (!pid) { showDiag(); return; }
   const P = D.planets[pid] = Object.assign({ mm: null, cm: null, dm: null, solar: null, fusion: 0, sats: 0, crawlers: 0, robot: null, nanite: 0, yard: 0, lab: 0, sm: 0, sc: 0, sd: 0, temp: 40 }, D.planets[pid] || {});
   const pel = document.getElementById('planet-' + pid);
   P.name = meta('ogame-planet-name') || pel?.querySelector('.planet-name')?.textContent.trim() || P.name || 'Planète';
   P.coords = meta('ogame-planet-coordinates') || (pel?.querySelector('.planet-koords')?.textContent || '').replace(/[\[\]\s]/g, '') || P.coords || '';
   P.type = meta('ogame-planet-type') || 'planet';
+
+  // page « Paramétrage de la production » : ligne « Total par heure »
+  let REAL = null;
+  if (/component=resourcesettings/.test(location.search)) {
+    const num = c => { const t = c.getAttribute('title') || c.querySelector('[title]')?.getAttribute('title') || c.textContent; const v = intOf(String(t).replace(/<[^>]+>/g, '')); return v; };
+    for (const tr of document.querySelectorAll('tr')) {
+      const cells = [...tr.querySelectorAll('th,td')];
+      if (!cells.length || !/total.*heure|par heure|per hour|pro stunde/i.test(cells.map(c => c.textContent).join(' ').slice(0, 80))) continue;
+      const vals = cells.slice(1).map(num).filter(v => v != null);
+      if (vals.length >= 3) { REAL = vals.slice(0, 3); break; }
+    }
+  }
   const spd = intOf(meta('ogame-universe-speed'));
   if (!S.speed && spd) S.speed = spd;
 
@@ -111,13 +123,15 @@
     const cons = 10 * F(p.mm) + 10 * F(p.cm) + 20 * F(p.dm) + 50 * Math.min(p.crawlers, maxCrawl(p));
     return { net: prod - cons, f: cons > 0 ? Math.min(1, prod / cons) : 1 };
   };
-  const prodOf = (p, pl) => {
+  const prodRaw = (p, pl) => {
     const e = energy(p), cls = isCol() ? 0.25 : 0; pl = pl ?? S.plasma;
     const crb = Math.min(0.5, Math.min(p.crawlers, maxCrawl(p)) * 0.0002 * (isCol() ? 1.5 : 1));
     return [sp() * (30 + 30 * F(p.mm) * e.f * (1 + pl * 0.01 + cls + crb)),
       sp() * (15 + 20 * F(p.cm) * e.f * (1 + pl * 0.0066 + cls + crb)),
       sp() * (10 * F(p.dm) * (1.44 - 0.004 * p.temp) * e.f * (1 + pl * 0.0033 + cls + crb) - 10 * F(p.fusion))];
   };
+  // calibrage : rapport entre la production réelle lue dans le jeu et la formule (formes de vie, officiers, alliance…)
+  const prodOf = (p, pl) => { const r = prodRaw(p, pl), k = p.calib; return Array.isArray(k) ? r.map((v, i) => v * (k[i] || 1)) : r; };
   const pm = (p, pl) => mse(...prodOf(p, pl));
   const COST = { mm: L => [60 * 1.5 ** L, 15 * 1.5 ** L, 0], cm: L => [48 * 1.6 ** L, 24 * 1.6 ** L, 0], dm: L => [225 * 1.5 ** L, 75 * 1.5 ** L, 0], solar: L => [75 * 1.5 ** L, 30 * 1.5 ** L, 0],
     sm: L => [1000 * 2 ** L, 0, 0], sc: L => [1000 * 2 ** L, 500 * 2 ** L, 0], sd: L => [1000 * 2 ** L, 1000 * 2 ** L, 0], plasma: L => [2000 * 2 ** L, 4000 * 2 ** L, 1000 * 2 ** L] };
@@ -186,6 +200,12 @@
   const clock = h => new Date(Date.now() + h * 36e5).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  if (REAL && P.mm != null && P.solar != null && P.robot != null) {
+    const raw = prodRaw(P);
+    P.calib = raw.map((v, i) => v > 0 && REAL[i] > 0 ? Math.min(5, Math.max(0.3, REAL[i] / v)) : 1);
+    P.calibAt = Date.now(); DIAG.real = true; save();
+  }
+
   const css = document.createElement('style');
   css.textContent = `
   #ogc{position:fixed;right:12px;bottom:12px;z-index:99999;width:310px;max-width:calc(100vw - 24px);background:#0f1426;color:#e6eaf5;border:1px solid #2a335a;border-radius:10px;font:12px/1.4 Arial,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.5)}
@@ -235,7 +255,7 @@
         <label class="mute">Éco x<input data-k="speed" type="number" min="1" max="10" style="width:42px"></label>
         <button data-a="copy" title="Copier les données pour le site OGame Conseil">Copier pour le site</button>
       </div><div class="mute" data-msg style="margin-top:4px"></div>
-      <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'} · v1.2</div></div>` : '');
+      <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v1.3</div>${P.calib ? `<div class="mute" style="font-size:11px">Calibrage sur ta production réelle : M ×${P.calib[0].toFixed(2)} · C ×${P.calib[1].toFixed(2)} · D ×${P.calib[2].toFixed(2)}</div>` : '<div class="mute" style="font-size:11px">Ouvre « Paramétrage de la production » pour caler les calculs sur ta production réelle.</div>'}</div>` : '');
     const sel = box.querySelector('[data-k=cls]'); if (sel) sel.value = S.cls;
     const inp = box.querySelector('[data-k=speed]'); if (inp) inp.value = S.speed || 1;
   }
