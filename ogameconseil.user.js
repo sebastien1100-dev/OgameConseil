@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         OGame Conseil
 // @namespace    https://sebastien1100-dev.github.io/OgameConseil/
-// @version      1.1.0
+// @version      1.2.0
 // @description  Lit les pages OGame que tu affiches, montre la prochaine construction la plus rentable et envoie les données au site OGame Conseil. Lecture et affichage uniquement : aucun clic, aucune requête au jeu.
 // @author       sebastien1100-dev
 // @match        https://*.ogame.gameforge.com/game/index.php*
@@ -42,14 +42,27 @@
     return;
   }
 
+  // encart de secours quand la planète n'est pas reconnue
+  function showDiag() {
+    const b = document.createElement('div');
+    b.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:99999;width:300px;background:#0f1426;color:#e6eaf5;border:1px solid #ff6b7a;border-radius:10px;padding:10px;font:12px/1.4 Arial,sans-serif';
+    b.textContent = 'OGame Conseil : planète non reconnue sur cette page. Envoie une capture de cette page à Claude pour corriger le script.';
+    document.body.appendChild(b);
+  }
+
   // ---------- lecture de la page ----------
   const meta = n => document.querySelector(`meta[name="${n}"]`)?.getAttribute('content') || '';
   const intOf = t => { const m = String(t || '').replace(/[.\s ,]/g, '').match(/-?\d+/); return m ? Number(m[0]) : null; };
-  const pid = meta('ogame-planet-id');
-  if (!pid) return;
+  // planète affichée : balise meta, sinon paramètre cp de l'adresse, sinon planète surlignée dans la liste
+  const sel = document.querySelector('#planetList .hightlightPlanet, #planetList .hightlightMoon, #planetList .smallplanet .active')?.closest('[id^="planet-"]');
+  const pid = meta('ogame-planet-id') || new URLSearchParams(location.search).get('cp') || (sel ? sel.id.replace('planet-', '') : '') ||
+    (document.querySelectorAll('#planetList [id^="planet-"]').length === 1 ? document.querySelector('#planetList [id^="planet-"]').id.replace('planet-', '') : '');
+  const DIAG = { pid: !!pid, res: false, lv: 0, temp: false };
+  if (!pid) { showDiag(); return; }
   const P = D.planets[pid] = Object.assign({ mm: null, cm: null, dm: null, solar: null, fusion: 0, sats: 0, crawlers: 0, robot: null, nanite: 0, yard: 0, lab: 0, sm: 0, sc: 0, sd: 0, temp: 40 }, D.planets[pid] || {});
-  P.name = meta('ogame-planet-name') || P.name || 'Planète';
-  P.coords = meta('ogame-planet-coordinates') || P.coords || '';
+  const pel = document.getElementById('planet-' + pid);
+  P.name = meta('ogame-planet-name') || pel?.querySelector('.planet-name')?.textContent.trim() || P.name || 'Planète';
+  P.coords = meta('ogame-planet-coordinates') || (pel?.querySelector('.planet-koords')?.textContent || '').replace(/[\[\]\s]/g, '') || P.coords || '';
   P.type = meta('ogame-planet-type') || 'planet';
   const spd = intOf(meta('ogame-universe-speed'));
   if (!S.speed && spd) S.speed = spd;
@@ -57,13 +70,13 @@
   // ressources affichées dans la barre du haut
   const resRaw = id => { const el = document.getElementById(id); if (!el) return null; const r = el.getAttribute('data-raw'); return r != null ? Number(r) : intOf(el.textContent); };
   const rm = resRaw('resources_metal'), rc = resRaw('resources_crystal'), rd = resRaw('resources_deuterium');
-  if (rm != null && rc != null && rd != null) { P.stock = { m: rm, c: rc, d: rd }; P.stockAt = Date.now(); }
+  if (rm != null && rc != null && rd != null) { P.stock = { m: rm, c: rc, d: rd }; P.stockAt = Date.now(); DIAG.res = true; }
 
   // température depuis la liste des planètes (infobulle « … °C à … °C »)
   const link = document.querySelector(`#planet-${pid} .planetlink, #planet-${pid} a`);
-  const tt = (link?.getAttribute('title') || link?.getAttribute('data-tooltip-title') || '').replace(/<[^>]+>/g, ' ');
+  const tt = (link?.getAttribute('title') || link?.getAttribute('data-tooltip-title') || link?.getAttribute('data-tooltip') || '').replace(/<[^>]+>/g, ' ');
   const tm = tt.match(/(-?\d+)\s*°C\D{1,12}?(-?\d+)\s*°C/);
-  if (tm) P.temp = Number(tm[2]);
+  if (tm) { P.temp = Number(tm[2]); DIAG.temp = true; }
 
   // niveaux des bâtiments / recherches / vaisseaux visibles sur la page
   const IDS = { 1: 'mm', 2: 'cm', 3: 'dm', 4: 'solar', 12: 'fusion', 22: 'sm', 23: 'sc', 24: 'sd', 212: 'sats', 217: 'crawlers', 14: 'robot', 15: 'nanite', 21: 'yard', 31: 'lab' };
@@ -75,6 +88,7 @@
     const v = el ? Number(el.getAttribute('data-value')) : intOf(li.querySelector('.level, .amount')?.textContent);
     if (v == null || isNaN(v)) return;
     if (id in IDS) P[IDS[id]] = v; else S[RES[id]] = v;
+    DIAG.lv++;
   });
 
   // classe du personnage
@@ -220,7 +234,8 @@
         <select data-k="cls" title="Classe"><option value="collector">Collecteur</option><option value="general">Général</option><option value="discoverer">Explorateur</option></select>
         <label class="mute">Éco x<input data-k="speed" type="number" min="1" max="10" style="width:42px"></label>
         <button data-a="copy" title="Copier les données pour le site OGame Conseil">Copier pour le site</button>
-      </div><div class="mute" data-msg style="margin-top:4px"></div></div>` : '');
+      </div><div class="mute" data-msg style="margin-top:4px"></div>
+      <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'} · v1.2</div></div>` : '');
     const sel = box.querySelector('[data-k=cls]'); if (sel) sel.value = S.cls;
     const inp = box.querySelector('[data-k=speed]'); if (inp) inp.value = S.speed || 1;
   }
@@ -235,7 +250,7 @@
   }
 
   box.addEventListener('click', e => {
-    if (e.target.closest('.h')) { S.open = !S.open; save(); render(); return; }
+    if (e.target.closest('.h')) { S.open = !S.open; save(); safeRender(); return; }
     if (e.target.dataset.a === 'copy') {
       const data = JSON.stringify({ ...exportData(D), cur: 'p' + pid });
       const msg = box.querySelector('[data-msg]');
@@ -244,9 +259,10 @@
   });
   box.addEventListener('change', e => {
     const k = e.target.dataset.k; if (!k) return;
-    S[k] = k === 'speed' ? Math.max(1, Number(e.target.value) || 1) : e.target.value; save(); render();
+    S[k] = k === 'speed' ? Math.max(1, Number(e.target.value) || 1) : e.target.value; save(); safeRender();
   });
 
-  render();
-  setInterval(render, 60000);
+  const safeRender = () => { try { render(); } catch (err) { box.innerHTML = '<div class="b">OGame Conseil · erreur : ' + esc(err && err.message || err) + '</div>'; } };
+  safeRender();
+  setInterval(safeRender, 60000);
 })();
