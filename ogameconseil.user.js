@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         OGame Conseil
 // @namespace    https://sebastien1100-dev.github.io/OgameConseil/
-// @version      1.9.0
+// @version      1.9.1
 // @description  Lit les pages OGame que tu affiches, montre la prochaine construction la plus rentable et envoie les données au site OGame Conseil. Lecture et affichage uniquement : aucun clic, aucune requête au jeu.
 // @author       sebastien1100-dev
 // @match        https://*.ogame.gameforge.com/game/index.php*
@@ -340,7 +340,7 @@
   .ogc-det .ok{color:#45dcb4;font-weight:bold}.ogc-det .ko{color:#ff6b7a}
   .ogc-pls{position:absolute;left:2px;bottom:1px;z-index:6;pointer-events:none;font:bold 10px/1.2 Arial,sans-serif;background:rgba(10,13,25,.88);color:#e6eaf5;border-radius:3px;padding:0 3px;white-space:nowrap}
   .ogc-pls .ok{color:#45dcb4}.ogc-pls .ko{color:#ff6b7a}.ogc-pls .w{color:#ffd36b}
-  .ogc-rb{position:absolute;left:0;right:0;top:100%;z-index:6;pointer-events:none;text-align:center;font:10px/1.2 Arial,sans-serif;color:#c7cdd8;white-space:nowrap;text-shadow:0 1px 2px #000}
+  .ogc-rb{position:absolute;left:50%;transform:translateX(-50%);top:2px;z-index:6;pointer-events:none;text-align:center;font:10px/1.15 Arial,sans-serif;color:#e6eaf5;white-space:nowrap;background:rgba(10,13,25,.82);border-radius:3px;padding:1px 4px}
   .ogc-rb.ko{color:#ff6b7a;font-weight:bold}.ogc-rb.w{color:#ffd36b}
   #ogc table.emp{width:100%;border-collapse:collapse;font-size:12px}#ogc table.emp td{padding:3px 2px;border-top:1px solid #1d2546}#ogc table.emp td.n{text-align:right}
   body.ogc-compact #planet{height:64px!important;min-height:0!important;background-position:center!important;background-size:cover!important;overflow:hidden!important}
@@ -473,6 +473,11 @@
   function render() {
     const p = D.planets[pid], side = S.side === 'left' ? 'l' : 'r';
     box.className = side + (S.open ? '' : ' mini');
+    // s'il y a la place, le panneau se met à côté du jeu pour ne pas cacher la liste des planètes
+    box.style.left = box.style.right = '';
+    const W = Math.min(330, window.innerWidth - 20);
+    if (side === 'r') { const r = document.querySelector('#planetList, #rechts')?.getBoundingClientRect(); if (r && window.innerWidth - r.right >= W + 16) box.style.left = (r.right + 8) + 'px'; }
+    else { const r = document.querySelector('#links, #menuTable')?.getBoundingClientRect(); if (r && r.left >= W + 16) box.style.left = (r.left - W - 8) + 'px'; }
     const head = `<div class="top"><div class="ttl">OGame Conseil ${S.open ? `<small>· ${esc(p.name)}${p.coords ? ' [' + esc(p.coords) + ']' : ''}</small>` : ''}</div>
       ${S.open ? '<button class="ib" data-a="side" title="Changer de côté">⇆</button>' : ''}<button class="ib" data-a="fold" title="${S.open ? 'Replier' : 'Déplier'}">${S.open ? '—' : '▸'}</button></div>`;
     if (!S.open) {
@@ -517,7 +522,7 @@
         <button class="bt" data-a="badges">${S.badges === false ? 'Repères : non' : 'Repères : oui'}</button>
         <button class="bt" data-a="compact">${S.compact ? 'Mode compact : oui' : 'Mode compact : non'}</button>
         <button class="bt" data-a="copy">Copier pour le site</button></div><div class="mute" data-msg style="margin-top:4px"></div>
-        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v1.9</div>
+        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v1.9.1</div>
         ${P.calib ? `<div class="mute" style="font-size:11px">Calibrage : M ×${P.calib[0].toFixed(2)} · C ×${P.calib[1].toFixed(2)} · D ×${P.calib[2].toFixed(2)}</div>` : '<div class="mute" style="font-size:11px">Ouvre « Paramétrage de la production » pour caler les calculs sur ta production réelle.</div>'}
       </details></div>`;
     const sel = box.querySelector('[data-k=cls]'); if (sel) sel.value = S.cls;
@@ -565,6 +570,7 @@
   const safeRender = () => { try { render(); } catch (err) { box.innerHTML = '<div class="b">OGame Conseil · erreur : ' + esc(err && err.message || err) + '</div>'; } };
   safeRender();
   setInterval(safeRender, 60000);
+  let rzT = null; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(safeRender, 300); });
   // la liste des flottes se charge après la page : on la relit quand elle change
   let evT = null;
   const mine = n => n && n.nodeType === 1 ? (n.id === 'ogc' || ['ogc-badge', 'ogc-det', 'ogc-pls', 'ogc-rb'].some(c => n.classList?.contains(c)) || !!n.closest?.('#ogc')) : (n?.parentElement ? mine(n.parentElement) : false);
