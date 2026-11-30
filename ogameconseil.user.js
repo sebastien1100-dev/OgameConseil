@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         OGame Conseil
 // @namespace    https://sebastien1100-dev.github.io/OgameConseil/
-// @version      1.9.1
+// @version      2.0.0
 // @description  Lit les pages OGame que tu affiches, montre la prochaine construction la plus rentable et envoie les données au site OGame Conseil. Lecture et affichage uniquement : aucun clic, aucune requête au jeu.
 // @author       sebastien1100-dev
 // @match        https://*.ogame.gameforge.com/game/index.php*
@@ -92,8 +92,8 @@
   if (tm) { P.temp = Number(tm[2]); DIAG.temp = true; }
 
   // niveaux des bâtiments / recherches / vaisseaux visibles sur la page
-  const IDS = { 1: 'mm', 2: 'cm', 3: 'dm', 4: 'solar', 12: 'fusion', 22: 'sm', 23: 'sc', 24: 'sd', 212: 'sats', 217: 'crawlers', 14: 'robot', 15: 'nanite', 21: 'yard', 31: 'lab' };
-  const RES = { 113: 'energyTech', 122: 'plasma', 124: 'astro', 108: 'computer' };
+  const IDS = { 1: 'mm', 2: 'cm', 3: 'dm', 4: 'solar', 12: 'fusion', 22: 'sm', 23: 'sc', 24: 'sd', 212: 'sats', 217: 'crawlers', 14: 'robot', 15: 'nanite', 21: 'yard', 31: 'lab' , 202: 'pt', 203: 'gt', 401: 'd401', 402: 'd402', 403: 'd403', 404: 'd404', 405: 'd405', 406: 'd406', 407: 'd407', 408: 'd408' };
+  const RES = { 113: 'energyTech', 122: 'plasma', 124: 'astro', 108: 'computer', 114: 'hyper' };
   document.querySelectorAll('[data-technology]').forEach(li => {
     const id = Number(li.getAttribute('data-technology'));
     if (!(id in IDS) && !(id in RES)) return;
@@ -455,6 +455,43 @@
       relPos(li); li.appendChild(d);
     });
   }
+  // ---------- déconnexion : ressources exposées, fleetsave et défense (calculs uniquement) ----------
+  const DEF = { d401: ['Lanceur de missiles', [2000, 0, 0]], d402: ['Artillerie laser légère', [1500, 500, 0]], d403: ['Artillerie laser lourde', [6000, 2000, 0]], d404: ['Canon de Gauss', [20000, 15000, 2000]],
+    d405: ['Artillerie à ions', [5000, 3000, 0]], d406: ['Lanceur de plasma', [50000, 50000, 30000]], d407: ['Petit bouclier', [10000, 10000, 0]], d408: ['Grand bouclier', [50000, 50000, 0]] };
+  function awaySection(p, next) {
+    const h = Number(S.away) || 8, st0 = stockNowS(p), pr = prodOf(p), cp = [capOf(p.sm), capOf(p.sc), capOf(p.sd)];
+    const ret = st0.map((v, i) => v >= cp[i] ? v : Math.min(cp[i], v + Math.max(0, pr[i]) * h));
+    const loot = ret.map(v => v * 0.5), lootV = mse(...loot);
+    // capacité de transport : +5 % par niveau d'hyperespace, +25 % pour le Collecteur
+    const bonus = (1 + 0.05 * (S.hyper || 0)) * (isCol() ? 1.25 : 1), capGT = 25000 * bonus, capPT = 5000 * bonus;
+    const total = st0[0] + st0[1] + st0[2], haveCap = (p.gt || 0) * capGT + (p.pt || 0) * capPT;
+    const needGT = Math.ceil(Math.max(0, total - haveCap) / capGT);
+    const defV = Object.keys(DEF).reduce((t, k) => t + (p[k] || 0) * mse(...DEF[k][1]), 0);
+    const lines = [];
+    lines.push(`Au retour (${h} h) : <b>${kf(ret[0])} M · ${kf(ret[1])} C · ${kf(ret[2])} D</b> sur la planète.`);
+    lines.push(`Un raid pourrait emporter environ <b class="${lootV > 20000 ? 'bad' : ''}">${kf(lootV)} éq. métal</b> (50 % du stock).`);
+    if (next && next.start <= 0.0001) lines.push(`<span class="go">Avant de partir</span> : lance <b>${esc(next.act)}</b>, ça dépense ${kf(mse(...next.c))} éq. métal.`);
+    // fleetsave
+    if (total > 10000) {
+      if (haveCap >= total) lines.push(`<b>Fleetsave</b> : tes ${p.gt || 0} grands et ${p.pt || 0} petits transporteurs suffisent pour tout emporter (${kf(haveCap)} de capacité).`);
+      else lines.push(`<b>Fleetsave</b> : pour tout mettre à l’abri, il te manque <b>${needGT} grand${needGT > 1 ? 's' : ''} transporteur${needGT > 1 ? 's' : ''}</b> (${kf(capGT)} chacun)${p.gt == null && p.pt == null ? ' — ouvre le Chantier spatial pour que je compte ta flotte' : ''}.`);
+      lines.push('<span class="mute">Envoie-les toi-même en mission lente vers une autre planète, une lune ou un champ de débris, avec un retour après ton heure de reconnexion.</span>');
+    }
+    // défense : règle simple, une défense qui vaut au moins le butin rend le raid peu rentable
+    if (lootV > 5000) {
+      if (defV >= lootV) lines.push(`<b>Défense</b> : <span class="go">suffisante</span> (${kf(defV)} éq. métal pour ${kf(lootV)} de butin possible).`);
+      else {
+        const miss = lootV - defV, nLM = Math.ceil(miss * 0.6 / 2000), nLL = Math.ceil(miss * 0.4 / mse(1500, 500, 0));
+        lines.push(`<b>Défense</b> : <span class="bad">${kf(defV)} éq. métal</span> pour ${kf(lootV)} de butin possible. Pour décourager les raids, ajoute environ <b>${nLM} lanceurs de missiles</b> et <b>${nLL} artilleries laser légères</b>${!p.d407 && lootV > 40000 ? ', puis un <b>petit bouclier</b>' : ''}.`);
+      }
+      lines.push('<span class="mute">Repère : 70 % des défenses détruites se reconstruisent après une attaque, ce qui les rend rentables pour un mineur.</span>');
+      if (Object.keys(DEF).every(k => p[k] == null)) lines.push('<span class="mute">Ouvre la page Défense pour que je compte tes défenses.</span>');
+    }
+    return `<details${S.awayOpen ? ' open' : ''} data-d="away"><summary>Déconnexion et défense</summary><div style="margin-top:6px">
+      <label class="mute">Absent pendant <select data-k="away">${[1, 2, 4, 6, 8, 10, 12, 24].map(v => `<option value="${v}"${v === h ? ' selected' : ''}>${v} h</option>`).join('')}</select></label>
+      ${lines.map(t => `<div class="al">${t}</div>`).join('')}</div></details>`;
+  }
+
   function tabTitle(a) {
     let pre = '';
     if (a) pre = a.start <= 0.0001 ? '✓ Prêt · ' : '⏳ ' + dur(a.start) + ' · ';
@@ -514,6 +551,7 @@
       (planHtml ? `<div class="sec"><h4>Ensuite</h4>${planHtml}</div>` : '') +
       (alerts.length ? `<div class="sec"><h4>Conseils et alertes</h4>${alerts.map(t => `<div class="al">${t}</div>`).join('')}</div>` : '') +
       (tm.length || nA.length ? `<div class="sec">${tm.length ? `<h4>En cours</h4>${tm.map(t => `<div class="al">${esc((t.planet ? t.planet + ' · ' : '') + t.what)} <span class="mute">→ ${clock((t.end - Date.now()) / 36e5)}</span></div>`).join('')}` : ''}${nA.length ? `<h4 style="margin-top:6px">Arrivages</h4>${nA.map(x => `<div class="al">${clock((x.at - Date.now()) / 36e5)} <span class="mute">· ${kf(x.m)} M · ${kf(x.c)} C · ${kf(x.d)} D</span></div>`).join('')}` : ''}</div>` : '') +
+      (complete(p) ? `<div class="sec">${awaySection(p, pl[0])}</div>` : '') +
       (emp ? `<div class="sec">${emp}</div>` : '') +
       `<div class="sec"><details><summary>Réglages</summary><div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
         <select data-k="cls" title="Classe"><option value="collector">Collecteur</option><option value="general">Général</option><option value="discoverer">Explorateur</option></select>
@@ -522,7 +560,7 @@
         <button class="bt" data-a="badges">${S.badges === false ? 'Repères : non' : 'Repères : oui'}</button>
         <button class="bt" data-a="compact">${S.compact ? 'Mode compact : oui' : 'Mode compact : non'}</button>
         <button class="bt" data-a="copy">Copier pour le site</button></div><div class="mute" data-msg style="margin-top:4px"></div>
-        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v1.9.1</div>
+        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v2.0</div>
         ${P.calib ? `<div class="mute" style="font-size:11px">Calibrage : M ×${P.calib[0].toFixed(2)} · C ×${P.calib[1].toFixed(2)} · D ×${P.calib[2].toFixed(2)}</div>` : '<div class="mute" style="font-size:11px">Ouvre « Paramétrage de la production » pour caler les calculs sur ta production réelle.</div>'}
       </details></div>`;
     const sel = box.querySelector('[data-k=cls]'); if (sel) sel.value = S.cls;
@@ -562,9 +600,10 @@
       navigator.clipboard.writeText(data).then(() => { msg.textContent = 'Copié : colle-le dans Sauvegarde > Code texte > Importer sur le site.'; }, () => { msg.textContent = 'Copie impossible dans ce navigateur.'; });
     }
   });
+  box.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.d === 'away') { S.awayOpen = e.target.open; save(); } }, true);
   box.addEventListener('change', e => {
     const k = e.target.dataset.k; if (!k) return;
-    S[k] = k === 'speed' ? Math.max(1, Number(e.target.value) || 1) : e.target.value; save(); safeRender();
+    S[k] = k === 'speed' ? Math.max(1, Number(e.target.value) || 1) : k === 'away' ? Number(e.target.value) || 8 : e.target.value; save(); safeRender();
   });
 
   const safeRender = () => { try { render(); } catch (err) { box.innerHTML = '<div class="b">OGame Conseil · erreur : ' + esc(err && err.message || err) + '</div>'; } };

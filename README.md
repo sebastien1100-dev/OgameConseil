@@ -33,6 +33,7 @@ Ce qu'il apporte en plus :
 - liste des planètes enrichie (prêt / prochaine heure / chantier en cours / hangar plein)
 - barre de ressources enrichie (production par heure, temps avant hangar plein), état dans le titre de l'onglet
 - résumé de l'empire dans le panneau et mode compact (optionnel)
+- déconnexion et défense : ressources exposées au retour, transporteurs nécessaires pour un fleetsave, défense conseillée contre les raids (calculs uniquement)
 
 **Lecture et affichage uniquement** : le script ne clique sur rien, ne remplit aucun formulaire et n'envoie aucune requête au serveur du jeu.
 
