@@ -37,7 +37,7 @@ aside h3{font-size:13px;color:var(--mute);font-weight:500;padding:6px 8px}
 .now{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--panel2)}
 .now .k{font-size:12px;font-weight:600;color:var(--acc)}
 .now h3{font-size:24px;margin:3px 0}
-.now .when{font:700 26px "Chakra Petch",sans-serif;text-align:right;white-space:nowrap}
+.now .when{font:700 26px "Chakra Petch",sans-serif;text-align:right;white-space:nowrap;display:flex;flex-direction:column;align-items:flex-end;gap:6px}.now .when .b{margin-top:0!important}
 .now .when small{display:block;font:12px "IBM Plex Sans",sans-serif;color:var(--mute)}
 .go{color:var(--ok)}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
@@ -67,7 +67,7 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#1a0d06}
 @media(max-width:1000px){.app{grid-template-columns:150px minmax(0,1fr)}aside{grid-column:1/-1;grid-row:1;position:static;display:flex;gap:6px;overflow-x:auto;padding:6px}aside h3{display:none}.pl{flex:none;width:auto;min-width:130px}}
 @media(max-width:700px){.res{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 8px}.logo{grid-column:1/-1;font-size:14px}.r b{font-size:14px}.r .t span:last-child{display:none}
 .app{grid-template-columns:minmax(0,1fr)}nav{position:static;display:flex;overflow-x:auto;gap:4px}nav button{flex:none;width:auto;white-space:nowrap}nav button[aria-current=page]{box-shadow:inset 0 -3px 0 var(--acc)}
-.now{grid-template-columns:minmax(0,1fr)}.now .when{text-align:left}.g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}
+.now{grid-template-columns:minmax(0,1fr)}.now .when{text-align:left;align-items:flex-start}.g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}
 .tl thead{display:none}.tl tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 8px;padding:6px 0;border-bottom:1px solid var(--line)}.tl td{border:0;padding:1px 2px;text-align:left!important}.tl td:nth-child(2){grid-column:2/-1;font-weight:600}.tl td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--mute);font-weight:400}}
 </style>
 </head>
@@ -350,6 +350,13 @@ function advice(p,a,ready){
     else if(Math.max(p.mm,p.cm)>=12)out.push(`Pour coloniser, monte Astrophysique au niveau ${A%2?A+2:A+1}.`)}
   return out;
 }
+// lien vers la bonne page du jeu (simple navigation : c'est toi qui lances la construction dans OGame)
+const TECH={mm:1,cm:2,dm:3,solar:4,sats:212,sm:22,sc:23,sd:24,plasma:122};
+function gameLink(p,a){
+  if(!S.server||!/^p\d+$/.test(p.id))return '';
+  const key=a.key==='energy'?(/satellite/.test(a.extra)?'sats':'solar'):a.key,comp=key==='plasma'?'research':'supplies';
+  return `${S.server}/game/index.php?page=ingame&component=${comp}&cp=${p.id.slice(1)}${TECH[key]?'&openTech='+TECH[key]:''}`;
+}
 let wasReady=null;
 function notifyReady(p,a,ready){
   if(wasReady===false&&ready&&S.notify&&'Notification' in window&&Notification.permission==='granted'){try{new Notification('OGame Conseil · '+p.name,{body:'Tu peux lancer : '+a.act})}catch(e){}}
@@ -362,9 +369,9 @@ function renderOverview(){
   if(!pl.length){n.innerHTML='<div><div class="k">Prochaine action</div><h3>Rien à calculer</h3><div class="small">Vérifie les niveaux de la planète.</div></div>';}
   else{const a=pl[0],ready=a.start<=0.0001;notifyReady(p,a,ready);
     n.innerHTML=`<div><div class="k">${a.urgent?'Urgent · ':''}${esc(p.name)}${p.coords?' ['+esc(p.coords)+']':''}</div><h3>${esc(a.act)}</h3>${a.extra?`<div class="small">${esc(a.extra)}</div>`:''}
-      <div class="costs" style="margin-top:6px">${costHtml(a.c,s)}<span>· ${dur(a.time)} · rentable en ${dur(a.pay)}</span></div>${S.sample?'<div class="small" style="margin-top:6px">Compte d’exemple : saisis tes valeurs dans Ressources et Installations.</div>':''}</div>
+      <div class="costs" style="margin-top:6px">${costHtml(a.c,s)}<span>· ${dur(a.time)} · rentable en ${dur(a.pay)}</span></div>${S.sample?'<div class="small" style="margin-top:6px">Compte d’exemple : saisis tes valeurs dans Ressources et Installations.</div>':''}
       ${qhtml}${advice(p,a,ready).map(t=>`<div class="small" style="margin-top:5px;color:var(--ink)">${t}</div>`).join('')}</div>
-      <div class="when ${ready?'go':''}">${ready?'Maintenant':'à '+clock(now+a.start*36e5)}<small>${ready?'tu as les ressources':'dans '+dur(a.start)}</small>${ready?'<button class="b pri" id="launch" style="margin-top:8px">J’ai lancé ✓</button>':''}</div>`;}
+      <div class="when ${ready?'go':''}">${ready?'Maintenant':'à '+clock(now+a.start*36e5)}<small>${ready?'tu as les ressources':'dans '+dur(a.start)}</small>${gameLink(p,a)?`<a class="b" href="${esc(gameLink(p,a))}" target="ogame" rel="noopener" style="display:inline-flex;align-items:center;margin-top:8px;text-decoration:none">Ouvrir dans OGame ↗</a>`:''}${ready&&!S.server?'<button class="b pri" id="launch" style="margin-top:8px">J’ai lancé ✓</button>':''}${ready&&S.server?'<button class="b" id="launch" style="margin-top:8px">J’ai lancé ✓</button>':''}</div>`;}
   $('plan').tBodies[0].innerHTML=pl.map(a=>`<tr><td>${a.start<=0.0001?'<span class="go">Maintenant</span>':clock(now+a.start*36e5)}</td><td>${esc(a.act)}${a.extra?`<div class="small">${esc(a.extra)}</div>`:''}</td>
     <td class="n" data-l="Fin">${clock(now+a.end*36e5)}</td><td class="n" data-l="Coût">${kf(mse(...a.c))}</td><td class="n" data-l="Gain/j">+${kf(a.gain*24)}</td><td class="n" data-l="Rentable en">${dur(a.pay)}</td></tr>`).join('')||'<tr><td colspan="6">—</td></tr>';
 }
@@ -473,6 +480,7 @@ $('reset').addEventListener('click',e=>{if(e.target.dataset.sure!=='1'){e.target
 function syncFromGame(d){
   if(!d||!Array.isArray(d.planets)||!d.planets.length)return;
   if(S.sample){S={settings:{...S.settings},planets:[],cur:null,sample:false}}
+  if(typeof d.server==='string'&&/^https:\/\/[a-z0-9-]+\.ogame\.gameforge\.com$/.test(d.server))S.server=d.server;
   const st=d.settings||{};['cls','speed','plasma','energyTech','lab','astro','computer'].forEach(k=>{if(st[k]!=null)S.settings[k]=st[k]});
   const LV=['mm','cm','dm','solar','fusion','sats','crawlers','robot','nanite','yard','sm','sc','sd'];
   d.planets.forEach(g=>{

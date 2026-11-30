@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         OGame Conseil
 // @namespace    https://sebastien1100-dev.github.io/OgameConseil/
-// @version      1.6.0
+// @version      1.7.0
 // @description  Lit les pages OGame que tu affiches, montre la prochaine construction la plus rentable et envoie les données au site OGame Conseil. Lecture et affichage uniquement : aucun clic, aucune requête au jeu.
 // @author       sebastien1100-dev
 // @match        https://*.ogame.gameforge.com/game/index.php*
@@ -31,7 +31,7 @@
   const exportData = d => {
     const lab = Math.max(0, ...Object.values(d.planets).map(x => x.lab || 0));
     const planets = Object.entries(d.planets).filter(([, x]) => x.type !== 'moon' && x.mm != null).map(([id, x]) => ({ id: 'p' + id, name: x.name, coords: x.coords, temp: x.temp, mm: x.mm, cm: x.cm, dm: x.dm, solar: x.solar || 0, fusion: x.fusion || 0, sats: x.sats || 0, crawlers: x.crawlers || 0, robot: x.robot || 0, nanite: x.nanite || 0, yard: x.yard || 0, sm: x.sm || 0, sc: x.sc || 0, sd: x.sd || 0, stock: x.stock || { m: 0, c: 0, d: 0 }, stockAt: x.stockAt || Date.now(), calib: x.calib || null, arr: (x.arr || []).filter(a => a.at > Date.now()) }));
-    return { settings: { cls: d.settings.cls, speed: d.settings.speed || 1, plasma: d.settings.plasma, energyTech: d.settings.energyTech, lab, astro: d.settings.astro, computer: d.settings.computer }, planets, syncedAt: Date.now() };
+    return { server: d.server || '', settings: { cls: d.settings.cls, speed: d.settings.speed || 1, plasma: d.settings.plasma, energyTech: d.settings.energyTech, lab, astro: d.settings.astro, computer: d.settings.computer }, planets, syncedAt: Date.now() };
   };
 
   // ---------- sur le site OGame Conseil : transmettre les données lues dans le jeu ----------
@@ -104,6 +104,7 @@
     DIAG.lv++;
   });
 
+  D.server = location.origin;
   const nbPl = document.querySelectorAll('#planetList .smallplanet').length; if (nbPl) S.nbPlanets = nbPl;
 
   // classe du personnage
@@ -391,7 +392,7 @@
         <button data-a="copy" title="Copier les données pour le site OGame Conseil">Copier pour le site</button>
         <button data-a="sound" title="Son à la fin des constructions">${S.sound === false ? '🔇 Son coupé' : '🔔 Son activé'}</button>
       </div><div class="mute" data-msg style="margin-top:4px"></div>
-      <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v1.6</div>${P.calib ? `<div class="mute" style="font-size:11px">Calibrage sur ta production réelle : M ×${P.calib[0].toFixed(2)} · C ×${P.calib[1].toFixed(2)} · D ×${P.calib[2].toFixed(2)}</div>` : '<div class="mute" style="font-size:11px">Ouvre « Paramétrage de la production » pour caler les calculs sur ta production réelle.</div>'}</div>` : '');
+      <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v1.7</div>${P.calib ? `<div class="mute" style="font-size:11px">Calibrage sur ta production réelle : M ×${P.calib[0].toFixed(2)} · C ×${P.calib[1].toFixed(2)} · D ×${P.calib[2].toFixed(2)}</div>` : '<div class="mute" style="font-size:11px">Ouvre « Paramétrage de la production » pour caler les calculs sur ta production réelle.</div>'}</div>` : '');
     const sel = box.querySelector('[data-k=cls]'); if (sel) sel.value = S.cls;
     const inp = box.querySelector('[data-k=speed]'); if (inp) inp.value = S.speed || 1;
   }
