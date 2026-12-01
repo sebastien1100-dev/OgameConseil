@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         OGame Conseil
 // @namespace    https://sebastien1100-dev.github.io/OgameConseil/
-// @version      2.1.0
+// @version      2.1.1
 // @description  Lit les pages OGame que tu affiches, montre la prochaine construction la plus rentable et envoie les données au site OGame Conseil. Lecture et affichage uniquement : aucun clic, aucune requête au jeu.
 // @author       sebastien1100-dev
 // @match        https://*.ogame.gameforge.com/game/index.php*
@@ -137,7 +137,9 @@
       const id = pidByCoords(coords); if (!id) return;
       (found[id] = found[id] || []).push({ id: 'g' + (tr.id || at).toString().replace(/\D/g, ''), at, ...r, src: 'jeu' });
     });
+    const before = JSON.stringify(Object.keys(D.planets).map(id => D.planets[id].arr || []));
     Object.keys(D.planets).forEach(id => { D.planets[id].arr = found[id] || []; });
+    if (JSON.stringify(Object.keys(D.planets).map(id => D.planets[id].arr)) === before) return false;
     D.eventsAt = Date.now(); save();
     return true;
   }
@@ -402,6 +404,8 @@
     wasReady = ready;
   }
 
+  // sections du panneau ouvertes ou fermées : on garde le choix d'un affichage à l'autre
+  const isOpen = (k, def) => S.secs && k in S.secs ? S.secs[k] : (k === 'away' && S.awayOpen) || def;
   const LVL = t => (String(t).match(/(\d+)\s*$/) || [])[1];
   const baseTitle = document.title;
   const relPos = el => { if (el && getComputedStyle(el).position === 'static') el.style.position = 'relative'; };
@@ -488,7 +492,7 @@
       lines.push('<span class="mute">Repère : 70 % des défenses détruites se reconstruisent après une attaque, ce qui les rend rentables pour un mineur.</span>');
       if (Object.keys(DEF).every(k => p[k] == null)) lines.push('<span class="mute">Ouvre la page Défense pour que je compte tes défenses.</span>');
     }
-    return `<details${S.awayOpen ? ' open' : ''} data-d="away"><summary>Déconnexion et défense</summary><div style="margin-top:6px">
+    return `<details${isOpen('away', false) ? ' open' : ''} data-d="away"><summary>Déconnexion et défense</summary><div style="margin-top:6px">
       <label class="mute">Absent pendant <select data-k="away">${[1, 2, 4, 6, 8, 10, 12, 24].map(v => `<option value="${v}"${v === h ? ' selected' : ''}>${v} h</option>`).join('')}</select></label>
       ${lines.map(t => `<div class="al">${t}</div>`).join('')}</div></details>`;
   }
@@ -504,7 +508,7 @@
     const rows = ids.map(id => { const st = status(id); st.prod.forEach((v, i) => T[i] += v); st.st.forEach((v, i) => ST[i] += v);
       const x = D.planets[id], nx = st.build ? '🔨 ' + clock((st.build.end - Date.now()) / 36e5) : st.next ? (st.next.start <= 0.0001 ? '<span class="go">✓ prêt</span>' : '⏳ ' + clock(st.next.start)) : '';
       return `<tr><td>${esc(x.name)}${st.full ? ' <span class="bad">⚠</span>' : ''}</td><td class="n">${kf(mse(...st.prod))}/h</td><td class="n">${nx}</td></tr>`; }).join('');
-    return `<details${/component=overview/.test(location.search) ? ' open' : ''}><summary>Empire · ${ids.length} planète${ids.length > 1 ? 's' : ''}</summary>
+    return `<details${isOpen('emp', /component=overview/.test(location.search)) ? ' open' : ''} data-d="emp"><summary>Empire · ${ids.length} planète${ids.length > 1 ? 's' : ''}</summary>
       <div style="margin-top:6px" class="mute">Production : ${kf(T[0])} M · ${kf(T[1])} C · ${kf(T[2])} D /h<br>Par jour : ${kf(T[0] * 24)} M · ${kf(T[1] * 24)} C · ${kf(T[2] * 24)} D<br>En stock : ${kf(ST[0])} M · ${kf(ST[1])} C · ${kf(ST[2])} D</div>
       <table class="emp">${rows}</table></details>`;
   }
@@ -554,7 +558,7 @@
       (tm.length || nA.length ? `<div class="sec">${tm.length ? `<h4>En cours</h4>${tm.map(t => `<div class="al">${esc((t.planet ? t.planet + ' · ' : '') + t.what)} <span class="mute">→ ${clock((t.end - Date.now()) / 36e5)}</span></div>`).join('')}` : ''}${nA.length ? `<h4 style="margin-top:6px">Arrivages</h4>${nA.map(x => `<div class="al">${clock((x.at - Date.now()) / 36e5)} <span class="mute">· ${kf(x.m)} M · ${kf(x.c)} C · ${kf(x.d)} D</span></div>`).join('')}` : ''}</div>` : '') +
       (complete(p) ? `<div class="sec">${awaySection(p, pl[0])}</div>` : '') +
       (emp ? `<div class="sec">${emp}</div>` : '') +
-      `<div class="sec"><details><summary>Réglages</summary><div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+      `<div class="sec"><details${isOpen('set', false) ? ' open' : ''} data-d="set"><summary>Réglages</summary><div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
         <select data-k="cls" title="Classe"><option value="collector">Collecteur</option><option value="general">Général</option><option value="discoverer">Explorateur</option></select>
         <label class="mute">Dév. x<input data-k="speed" type="number" min="1" max="100" style="width:46px"></label>
         <label class="mute">Recherche x<input data-k="rspeed" type="number" min="1" max="100" style="width:46px"></label>
@@ -562,7 +566,7 @@
         <button class="bt" data-a="badges">${S.badges === false ? 'Repères : non' : 'Repères : oui'}</button>
         <button class="bt" data-a="compact">${S.compact ? 'Mode compact : oui' : 'Mode compact : non'}</button>
         <button class="bt" data-a="copy">Copier pour le site</button></div><div class="mute" data-msg style="margin-top:4px"></div>
-        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v2.1</div>
+        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v2.1.1</div>
         ${P.calib ? `<div class="mute" style="font-size:11px">Calibrage : M ×${P.calib[0].toFixed(2)} · C ×${P.calib[1].toFixed(2)} · D ×${P.calib[2].toFixed(2)}</div>` : '<div class="mute" style="font-size:11px">Ouvre « Paramétrage de la production » pour caler les calculs sur ta production réelle.</div>'}
       </details></div>`;
     const sel = box.querySelector('[data-k=cls]'); if (sel) sel.value = S.cls;
@@ -603,13 +607,13 @@
       navigator.clipboard.writeText(data).then(() => { msg.textContent = 'Copié : colle-le dans Sauvegarde > Code texte > Importer sur le site.'; }, () => { msg.textContent = 'Copie impossible dans ce navigateur.'; });
     }
   });
-  box.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.d === 'away') { S.awayOpen = e.target.open; save(); } }, true);
+  box.addEventListener('toggle', e => { const d = e.target.dataset && e.target.dataset.d; if (d) { S.secs = S.secs || {}; S.secs[d] = e.target.open; save(); } }, true);
   box.addEventListener('change', e => {
     const k = e.target.dataset.k; if (!k) return;
     S[k] = k === 'speed' || k === 'rspeed' ? Math.max(1, Number(e.target.value) || 1) : k === 'away' ? Number(e.target.value) || 8 : e.target.value; save(); safeRender();
   });
 
-  const safeRender = () => { try { render(); } catch (err) { box.innerHTML = '<div class="b">OGame Conseil · erreur : ' + esc(err && err.message || err) + '</div>'; } };
+  const safeRender = () => { if (box.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return; try { render(); } catch (err) { box.innerHTML = '<div class="b">OGame Conseil · erreur : ' + esc(err && err.message || err) + '</div>'; } };
   safeRender();
   setInterval(safeRender, 60000);
   let rzT = null; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(safeRender, 300); });
