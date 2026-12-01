@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         OGame Conseil
 // @namespace    https://sebastien1100-dev.github.io/OgameConseil/
-// @version      2.4.0
+// @version      2.5.0
 // @description  Lit les pages OGame que tu affiches, montre la prochaine construction la plus rentable et envoie les données au site OGame Conseil. Lecture et affichage uniquement : aucun clic, aucune requête au jeu.
 // @author       sebastien1100-dev
 // @match        https://*.ogame.gameforge.com/game/index.php*
@@ -406,6 +406,14 @@
   #ogc .oc-n{width:14px;text-align:center;color:#6f9fc8;font-size:11px}
   #ogc .oc-rt{text-align:right;font-size:11px;white-space:nowrap}
   #ogc .al{border-left:3px solid #2b3a4c;background:linear-gradient(#141e2b,#0f1620);border-radius:4px;padding:5px 8px;margin:5px 0}
+  #ogc .oc-al{display:block;border:1px solid #1f2b39;border-left:4px solid #6f9fc8;border-radius:5px;background:linear-gradient(#141e2b,#0f1620);padding:6px 8px;margin-top:5px}
+  #ogc .oc-al .h{font-weight:bold;font-size:12px;color:#8fb7dc}#ogc .oc-al .x{font-size:11px;color:#a9b5c2;margin-top:2px}
+  #ogc .oc-al.bad{border-left-color:#ff7b7b}#ogc .oc-al.bad .h{color:#ff9b9b}
+  #ogc .oc-al.warn{border-left-color:#ffb347}#ogc .oc-al.warn .h{color:#ffcf7a}
+  #ogc .oc-al.ok{border-left-color:#5fbf3f}#ogc .oc-al.ok .h{color:#7fdc5f}
+  #ogc .oc-bar{height:6px;border-radius:3px;background:#1f2b39;margin-top:3px;overflow:hidden}#ogc .oc-bar i{display:block;height:6px;border-radius:3px}
+  #ogc .oc-raid{margin-top:8px;padding:7px 8px;border-radius:4px;background:#2a1518;border:1px solid #5a2a30;font-size:12px;color:#ffb3b3}
+  #ogc .oc-raid.safe{background:#13261a;border-color:#2a5a32;color:#b8f0c0}
   body.ogc-compact #planet{height:64px!important;min-height:0!important;background-position:center!important;background-size:cover!important;overflow:hidden!important}
   body.ogc-compact #banner_skyscraper,body.ogc-compact #bannerSkyscrapercomponent,body.ogc-compact .adsBanner,body.ogc-compact #promoBanner{display:none!important}`;
   document.head.appendChild(css);
@@ -437,6 +445,8 @@
         out.push(`<span class="go">Marchand</span> : échange environ ${kf(need * 1.05 / val[give])} ${RN[give]} contre ${lack.map((v, i) => v > 0 ? kf(v) + ' ' + RN[i] : '').filter(Boolean).join(' + ')} pour lancer ${busy > 0 ? 'dès la fin du chantier en cours' : 'maintenant'} au lieu de dans ${dur(a.start)}.`);
       }
     }
+    // énergie
+    const en = energy(p); if (en.net < 0) out.push(`<span class="bad">Énergie ${fmt(en.net)}</span> : tes mines tournent au ralenti, la priorité est de rétablir l’énergie.`);
     // hangars
     [0, 1, 2].forEach(i => {
       if (st[i] >= cp[i]) out.push(`<span class="bad">${HN[i]} plein</span> : la production de ${RN[i]} est arrêtée.`);
@@ -532,30 +542,24 @@
     const total = st0[0] + st0[1] + st0[2], haveCap = (p.gt || 0) * capGT + (p.pt || 0) * capPT;
     const needGT = Math.ceil(Math.max(0, total - haveCap) / capGT);
     const defV = Object.keys(DEF).reduce((t, k) => t + (p[k] || 0) * mse(...DEF[k][1]), 0);
-    const lines = [];
-    lines.push(`Au retour (${h} h) : <b>${kf(ret[0])} M · ${kf(ret[1])} C · ${kf(ret[2])} D</b> sur la planète.`);
-    lines.push(`Un raid pourrait emporter environ <b class="${lootV > 20000 ? 'bad' : ''}">${kf(lootV)} éq. métal</b> (50 % du stock).`);
-    if (next && next.start <= 0.0001) lines.push(`<span class="go">Avant de partir</span> : lance <b>${esc(next.act)}</b>, ça dépense ${kf(mse(...next.c))} éq. métal.`);
-    // fleetsave
-    if (total > 10000) {
-      if (haveCap >= total) lines.push(`<b>Fleetsave</b> : tes ${p.gt || 0} grands et ${p.pt || 0} petits transporteurs suffisent pour tout emporter (${kf(haveCap)} de capacité).`);
-      else lines.push(`<b>Fleetsave</b> : pour tout mettre à l’abri, il te manque <b>${needGT} grand${needGT > 1 ? 's' : ''} transporteur${needGT > 1 ? 's' : ''}</b> (${kf(capGT)} chacun)${p.gt == null && p.pt == null ? ' — ouvre le Chantier spatial pour que je compte ta flotte' : ''}.`);
-      lines.push('<span class="mute">Envoie-les toi-même en mission lente vers une autre planète, une lune ou un champ de débris, avec un retour après ton heure de reconnexion.</span>');
-    }
-    // défense : règle simple, une défense qui vaut au moins le butin rend le raid peu rentable
+    const bar = (lab, i, col) => { const full = ret[i] >= cp[i]; return `<div style="margin-top:5px;font-size:11px"><div style="display:flex;justify-content:space-between"><span>${lab}</span><span style="${full ? 'color:#ff7b7b' : ''}">${kf(ret[i])}${full ? ' · plein' : ''}</span></div><div class="oc-bar"><i style="width:${Math.min(100, ret[i] / cp[i] * 100).toFixed(0)}%;background:${full ? '#ff7b7b' : col}"></i></div></div>`; };
+    const todo = [];
+    if (next && next.start <= 0.0001) todo.push({ id: techOf(next), q: LVL(next.act), name: nameOf(next), sub: `à lancer maintenant · dépense ${kf(mse(...next.c))}` });
+    if (total > 10000) todo.push({ id: 203, q: haveCap >= total ? (p.gt || 0) : needGT, name: 'Grands transporteurs', sub: haveCap >= total ? `ta flotte suffit pour tout emporter (${kf(haveCap)})` : `il en manque ${needGT} pour un fleetsave complet${p.gt == null && p.pt == null ? ' · ouvre le Chantier spatial' : ''}` });
     if (lootV > 5000) {
-      if (defV >= lootV) lines.push(`<b>Défense</b> : <span class="go">suffisante</span> (${kf(defV)} éq. métal pour ${kf(lootV)} de butin possible).`);
-      else {
-        const miss = lootV - defV, nLM = Math.ceil(miss * 0.6 / 2000), nLL = Math.ceil(miss * 0.4 / mse(1500, 500, 0));
-        lines.push(`<b>Défense</b> : <span class="bad">${kf(defV)} éq. métal</span> pour ${kf(lootV)} de butin possible. Pour décourager les raids, ajoute environ <b>${nLM} lanceurs de missiles</b> et <b>${nLL} artilleries laser légères</b>${!p.d407 && lootV > 40000 ? ', puis un <b>petit bouclier</b>' : ''}.`);
-      }
-      lines.push('<span class="mute">Repère : 70 % des défenses détruites se reconstruisent après une attaque, ce qui les rend rentables pour un mineur.</span>');
-      if (Object.keys(DEF).every(k => p[k] == null)) lines.push('<span class="mute">Ouvre la page Défense pour que je compte tes défenses.</span>');
+      if (defV >= lootV) todo.push({ id: 401, q: p.d401 || 0, name: 'Défense suffisante', sub: `${kf(defV)} éq. métal pour ${kf(lootV)} de butin possible` });
+      else { const miss = lootV - defV, nLM = Math.ceil(miss * 0.6 / 2000), nLL = Math.ceil(miss * 0.4 / mse(1500, 500, 0));
+        todo.push({ id: 401, q: nLM, name: 'Lanceurs de missiles', sub: `+ ${nLL} artilleries laser légères${!p.d407 && lootV > 40000 ? ', puis un petit bouclier' : ''}${Object.keys(DEF).every(k => p[k] == null) ? ' · ouvre la page Défense' : ''}` }); }
     }
-    return `<details${isOpen('away', false) ? ' open' : ''} data-d="away"><summary>Déconnexion et défense</summary><div style="margin-top:6px">
-      <label class="mute">Absent pendant <select data-k="away">${[1, 2, 4, 6, 8, 10, 12, 24].map(v => `<option value="${v}"${v === h ? ' selected' : ''}>${v} h</option>`).join('')}</select></label>
-      ${lines.map(t => `<div class="al">${t}</div>`).join('')}</div></details>`;
+    return `<details${isOpen('away', false) ? ' open' : ''} data-d="away"><summary>Je me déconnecte</summary>
+      <div class="oc-main wait" style="margin-top:6px;border-left-width:1px"><div style="display:flex;justify-content:space-between;align-items:center"><span class="mute" style="font-size:11px">Sur la planète à ton retour</span>
+      <label class="mute" style="font-size:11px">pendant <select data-k="away">${[1, 2, 4, 6, 8, 10, 12, 24].map(v => `<option value="${v}"${v === h ? ' selected' : ''}>${v} h</option>`).join('')}</select></label></div>
+      ${bar('Métal', 0, '#b9c2cc')}${bar('Cristal', 1, '#5fb6f0')}${bar('Deutérium', 2, '#4fd6b0')}
+      <div class="oc-raid${lootV > 20000 ? '' : ' safe'}">Un raid pourrait emporter environ <b>${kf(lootV)} éq. métal</b> (50 % du stock).</div></div>
+      ${todo.length ? `<h4 style="margin-top:8px">Avant de partir</h4><div class="oc-list">${todo.map(t => `<div class="oc-row">${thumb(t.id, t.q, 42)}<div style="flex:1;min-width:0"><div style="font-size:12px;color:#e9eef3">${esc(t.name)}</div><div class="mute" style="font-size:11px">${esc(t.sub)}</div></div></div>`).join('')}</div>` : ''}
+      <div class="mute" style="font-size:10px;margin-top:6px">Calculs uniquement : c'est toi qui lances les constructions et la flotte. 70 % des défenses détruites se reconstruisent.</div></details>`;
   }
+
 
   // ---------- fiche ouverte (bâtiment, recherche, forme de vie) : coût et bonus lus dans le jeu ----------
   function openDetail() {
@@ -647,6 +651,12 @@
   const nameOf = x => String(x.act).replace(/\s+\d+\s*$/, '');
   const goHref = x => `${location.pathname}?page=ingame&component=${x.research ? 'research' : 'supplies'}&cp=${encodeURIComponent(pid)}`;
 
+  function alertCard(t) {
+    const lvl = /class="bad"|PLEIN|plein</.test(t) || /class="bad"/.test(t) ? 'bad' : /plein dans|Usine|robots/.test(t) ? 'warn' : /class="go"/.test(t) ? 'ok' : '';
+    const i = t.indexOf(' : '), title = i > 0 ? t.slice(0, i) : t, text = i > 0 ? t.slice(i + 3) : '';
+    return `<div class="oc-al ${lvl}"><div class="h">${title.replace(/<\/?(span|b)[^>]*>/g, '')}</div>${text ? `<div class="x">${text}</div>` : ''}</div>`;
+  }
+
   function render() {
     cacheIcons();
     const p = D.planets[pid], side = S.side === 'left' ? 'l' : 'r';
@@ -701,7 +711,7 @@
     const nA = (p.arr || []).filter(x => x.at > Date.now());
     box.innerHTML = head + `<div class="sec">${main}</div>` +
       (planHtml ? `<div class="sec"><h4>Ensuite</h4>${planHtml}</div>` : '') +
-      (alerts.length ? `<div class="sec"><h4>Conseils et alertes</h4>${alerts.map(t => `<div class="al">${t}</div>`).join('')}</div>` : '') +
+      (alerts.length ? `<div class="sec"><h4>Conseils et alertes</h4>${alerts.map(alertCard).join('')}</div>` : '') +
       (tm.length || nA.length ? `<div class="sec">${tm.length ? `<h4>En cours</h4>${tm.map(t => `<div class="al">${esc((t.planet ? t.planet + ' · ' : '') + t.what)} <span class="mute">→ ${clock((t.end - Date.now()) / 36e5)}</span></div>`).join('')}` : ''}${nA.length ? `<h4 style="margin-top:6px">Arrivages</h4>${nA.map(x => `<div class="al">${clock((x.at - Date.now()) / 36e5)} <span class="mute">· ${kf(x.m)} M · ${kf(x.c)} C · ${kf(x.d)} D</span></div>`).join('')}` : ''}</div>` : '') +
       (complete(p) ? detailSection(p) : '') +
       (complete(p) ? `<div class="sec">${awaySection(p, pl[0])}</div>` : '') +
@@ -714,7 +724,7 @@
         <button class="bt" data-a="badges">${S.badges === false ? 'Repères : non' : 'Repères : oui'}</button>
         <button class="bt" data-a="compact">${S.compact ? 'Mode compact : oui' : 'Mode compact : non'}</button>
         <button class="bt" data-a="copy">Copier pour le site</button></div><div class="mute" data-msg style="margin-top:4px"></div>
-        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v2.4</div>
+        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v2.5</div>
         ${P.calib ? `<div class="mute" style="font-size:11px">Calibrage : M ×${P.calib[0].toFixed(2)} · C ×${P.calib[1].toFixed(2)} · D ×${P.calib[2].toFixed(2)}</div>` : '<div class="mute" style="font-size:11px">Ouvre « Paramétrage de la production » pour caler les calculs sur ta production réelle.</div>'}
       </details></div>`;
     const sel = box.querySelector('[data-k=cls]'); if (sel) sel.value = S.cls;
