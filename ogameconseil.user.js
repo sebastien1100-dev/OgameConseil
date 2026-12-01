@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         OGame Conseil
 // @namespace    https://sebastien1100-dev.github.io/OgameConseil/
-// @version      2.2.0
+// @version      2.2.1
 // @description  Lit les pages OGame que tu affiches, montre la prochaine construction la plus rentable et envoie les données au site OGame Conseil. Lecture et affichage uniquement : aucun clic, aucune requête au jeu.
 // @author       sebastien1100-dev
 // @match        https://*.ogame.gameforge.com/game/index.php*
@@ -27,6 +27,8 @@
   const save = () => GM_setValue(KEY, D);
   const S = D.settings;
   ['astro', 'computer', 'plasma', 'energyTech', 'hyper'].forEach(k => { if (S[k] > 40) delete S[k]; });
+  // migration : les niveaux de recherche lus avant la v2.2 pouvaient être faux, on les relira sur la page Recherche
+  if ((S.dataVer || 0) < 2) { ['astro', 'computer', 'hyper'].forEach(k => delete S[k]); S.dataVer = 2; GM_setValue(KEY, D); }
 
   // export au format du site OGame Conseil
   const exportData = d => {
@@ -614,7 +616,7 @@
         <button class="bt" data-a="badges">${S.badges === false ? 'Repères : non' : 'Repères : oui'}</button>
         <button class="bt" data-a="compact">${S.compact ? 'Mode compact : oui' : 'Mode compact : non'}</button>
         <button class="bt" data-a="copy">Copier pour le site</button></div><div class="mute" data-msg style="margin-top:4px"></div>
-        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v2.2</div>
+        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v2.2.1</div>
         ${P.calib ? `<div class="mute" style="font-size:11px">Calibrage : M ×${P.calib[0].toFixed(2)} · C ×${P.calib[1].toFixed(2)} · D ×${P.calib[2].toFixed(2)}</div>` : '<div class="mute" style="font-size:11px">Ouvre « Paramétrage de la production » pour caler les calculs sur ta production réelle.</div>'}
       </details></div>`;
     const sel = box.querySelector('[data-k=cls]'); if (sel) sel.value = S.cls;
