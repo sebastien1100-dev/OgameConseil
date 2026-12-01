@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         OGame Conseil
 // @namespace    https://sebastien1100-dev.github.io/OgameConseil/
-// @version      2.3.0
+// @version      2.4.0
 // @description  Lit les pages OGame que tu affiches, montre la prochaine construction la plus rentable et envoie les données au site OGame Conseil. Lecture et affichage uniquement : aucun clic, aucune requête au jeu.
 // @author       sebastien1100-dev
 // @match        https://*.ogame.gameforge.com/game/index.php*
@@ -378,6 +378,34 @@
   .ogc-rb{position:absolute;left:50%;transform:translateX(-50%);top:2px;z-index:6;pointer-events:none;text-align:center;font:10px/1.15 Arial,sans-serif;color:#e6eaf5;white-space:nowrap;background:rgba(10,13,25,.82);border-radius:3px;padding:1px 4px}
   .ogc-rb.ko{color:#ff6b7a;font-weight:bold}.ogc-rb.w{color:#ffd36b}
   #ogc table.emp{width:100%;border-collapse:collapse;font-size:12px}#ogc table.emp td{padding:3px 2px;border-top:1px solid #1d2546}#ogc table.emp td.n{text-align:right}
+  /* --- style intégré au jeu (maquette A) --- */
+  #ogc{background:radial-gradient(circle at 30% 0%,#13202f,#060a10 70%);border:1px solid #2b3a4c;border-radius:8px;font-family:Verdana,Arial,sans-serif;color:#c9d4df;padding:0 0 8px}
+  #ogc .top{background:linear-gradient(#1d2a3a,#121b27);border:1px solid #2b3a4c;border-radius:6px;margin:8px 8px 0;padding:7px 10px}
+  #ogc .ttl{color:#8fb7dc}#ogc .ttl small{color:#6f9fc8}
+  #ogc .ib{background:#111a25;border-color:#2b3a4c;color:#8fb7dc}
+  #ogc .sec{border:0;padding:8px 8px 0}
+  #ogc h4{color:#8fb7dc;font-weight:bold;font-size:12px}
+  #ogc .oc-main{border:1px solid #2b3a4c;border-left:4px solid #5fbf3f;border-radius:6px;background:linear-gradient(#1a2535,#101823);padding:10px}
+  #ogc .oc-main.wait{border-left-color:#ffb347}#ogc .oc-main.urg{border-left-color:#ff6b6b}
+  #ogc .oc-pn{font-weight:bold;font-size:12px;color:#e9eef3}#ogc .oc-pn span{color:#6f9fc8;font-weight:normal}
+  #ogc .oc-th{position:relative;flex:none;border-radius:3px;border:1px solid #3c5068;background:linear-gradient(135deg,#5d6a76,#1d252e 65%,#2a333d);overflow:hidden}
+  #ogc .oc-th b{position:absolute;right:2px;bottom:0;font-weight:bold;color:#ff9b1a;text-shadow:0 1px 2px #000,0 0 2px #000}
+  #ogc .oc-tag{display:inline-block;padding:0 6px;border-radius:3px;font-weight:bold;font-size:10px;line-height:16px}
+  #ogc .t-b{background:#4f6f94;color:#0b1118}#ogc .t-bfv{background:#2f6d2a;color:#d9f5cf}#ogc .t-rfv{background:#6d7a24;color:#f1f5cf}#ogc .t-r{background:#6c5296;color:#eee4ff}
+  #ogc .t-now{background:#2f6d2a;color:#d9f5cf}#ogc .t-wait{background:#6a4a12;color:#ffe2b0}#ogc .t-urg{background:#7a2020;color:#ffd0d0}
+  #ogc .oc-name{font-size:15px;color:#fff;margin-top:4px}
+  #ogc .oc-btns{display:flex;gap:6px;margin-top:10px}
+  #ogc a.oc-go{flex:1;text-align:center;padding:7px 0;border-radius:4px;background:linear-gradient(#5fbf3f,#3a8a26);color:#0b1a06;font-weight:bold;font-size:12px;text-decoration:none}
+  #ogc button.oc-why{padding:0 10px;border-radius:4px;border:1px solid #2b3a4c;background:#111a25;color:#8fb7dc;font-size:12px;cursor:pointer}
+  #ogc .oc-chips{display:flex;gap:5px;flex-wrap:wrap}
+  #ogc .oc-chip{padding:3px 6px;border-radius:5px;border:1px solid #2b3a4c;background:#111a25;color:#8a98a8;font:bold 11px Verdana,Arial,sans-serif;cursor:pointer}
+  #ogc .oc-chip.on{border-color:#6f9fc8;background:#1b2a3c;color:#e9eef3}
+  #ogc .oc-list{border:1px solid #2b3a4c;border-radius:6px;background:#0d141d;padding:6px}
+  #ogc .oc-row{display:flex;align-items:center;gap:8px;margin-top:5px;padding:5px;border:1px solid #1f2b39;border-radius:5px;background:linear-gradient(#141e2b,#0f1620)}
+  #ogc .oc-row:first-child{margin-top:0}
+  #ogc .oc-n{width:14px;text-align:center;color:#6f9fc8;font-size:11px}
+  #ogc .oc-rt{text-align:right;font-size:11px;white-space:nowrap}
+  #ogc .al{border-left:3px solid #2b3a4c;background:linear-gradient(#141e2b,#0f1620);border-radius:4px;padding:5px 8px;margin:5px 0}
   body.ogc-compact #planet{height:64px!important;min-height:0!important;background-position:center!important;background-size:cover!important;overflow:hidden!important}
   body.ogc-compact #banner_skyscraper,body.ogc-compact #bannerSkyscrapercomponent,body.ogc-compact .adsBanner,body.ogc-compact #promoBanner{display:none!important}`;
   document.head.appendChild(css);
@@ -588,7 +616,39 @@
       <div style="margin-top:6px" class="mute">Production : ${kf(T[0])} M · ${kf(T[1])} C · ${kf(T[2])} D /h<br>Par jour : ${kf(T[0] * 24)} M · ${kf(T[1] * 24)} C · ${kf(T[2] * 24)} D<br>En stock : ${kf(ST[0])} M · ${kf(ST[1])} C · ${kf(ST[2])} D</div>
       <table class="emp">${rows}</table></details>`;
   }
+  // ---------- images des bâtiments : reprises des tuiles du jeu déjà affichées ----------
+  function cacheIcons() {
+    D.icons = D.icons || {}; let ch = false;
+    document.querySelectorAll('[data-technology]').forEach(li => {
+      const id = li.getAttribute('data-technology'); if (!id || D.icons[id]) return;
+      const cand = [li, ...li.querySelectorAll('*')].filter(e => !e.closest('#ogc') && !e.classList.contains('ogc-badge') && !e.classList.contains('ogc-det'));
+      for (const e of cand) {
+        const cs = getComputedStyle(e), bi = cs.backgroundImage, r = e.getBoundingClientRect();
+        if (bi && bi !== 'none' && /^url\("https:\/\/[^"]+"\)$/.test(bi) && r.width >= 30 && r.height >= 30) {
+          const ic = D.icons[id] = { bi, pos: cs.backgroundPosition, size: cs.backgroundSize, w: r.width, h: r.height }; ch = true;
+          // planche d'images (sprite) à sa taille d'origine : on mesure l'image pour pouvoir la réduire
+          if (ic.size === 'auto' || ic.size === 'auto auto') { const im = new Image(); im.onload = () => { ic.size = im.naturalWidth + 'px ' + im.naturalHeight + 'px'; save(); safeRender(); }; im.src = bi.slice(5, -2); }
+          break;
+        }
+        if (e.tagName === 'IMG' && /^https:\/\//.test(e.src) && r.width >= 30) { D.icons[id] = { src: e.src, w: r.width, h: r.height }; ch = true; break; }
+      }
+    });
+    if (ch) save();
+  }
+  const scalePx = (v, f) => String(v).replace(/(-?\d+(?:\.\d+)?)px/g, (_, n) => (Number(n) * f).toFixed(1) + 'px');
+  function thumb(id, lvl, size) {
+    const ic = (D.icons || {})[id]; let st = `width:${size}px;height:${size}px;`;
+    if (ic && ic.bi) { const f = size / Math.max(ic.w, ic.h);
+      st += `background-image:${ic.bi};background-repeat:no-repeat;background-position:${ic.size === 'cover' || ic.size === 'contain' ? 'center' : scalePx(ic.pos, f)};background-size:${ic.size === 'auto' ? (ic.w * f).toFixed(1) + 'px ' + (ic.h * f).toFixed(1) + 'px' : /px/.test(ic.size) ? scalePx(ic.size, f) : ic.size};`; }
+    else if (ic && ic.src) st += `background-image:url("${ic.src.replace(/"/g, '%22')}");background-size:cover;background-position:center;`;
+    return `<div class="oc-th" style="${esc(st)}">${lvl != null ? `<b style="font-size:${size > 50 ? 15 : 12}px">${esc(lvl)}</b>` : ''}</div>`;
+  }
+  const techOf = x => TECH[x.key === 'energy' ? (/satellite/.test(x.extra) ? 'sats' : 'solar') : x.key];
+  const nameOf = x => String(x.act).replace(/\s+\d+\s*$/, '');
+  const goHref = x => `${location.pathname}?page=ingame&component=${x.research ? 'research' : 'supplies'}&cp=${encodeURIComponent(pid)}`;
+
   function render() {
+    cacheIcons();
     const p = D.planets[pid], side = S.side === 'left' ? 'l' : 'r';
     box.className = side + (S.open ? '' : ' mini');
     // s'il y a la place, le panneau se met à côté du jeu pour ne pas cacher la liste des planètes
@@ -614,10 +674,21 @@
         else {
           const a = pl[0], ready = a.start <= 0.0001, st = stockNowS(p);
           const chip = (v, i) => v ? `<span class="${st[i] < v ? 'lack' : ''}"><i class="dot" style="background:${['#c7cdd8', '#6cc6ff', '#45dcb4'][i]}"></i>${kf(v)}</span>` : '';
-          main = `<div class="card"><div class="st ${a.urgent ? 'urg' : ready ? 'go' : 'wait'}">${a.urgent ? 'Urgent · ' : ''}${ready ? 'Maintenant' : 'À ' + clock(a.start) + ' · dans ' + dur(a.start)}</div>
-            <div class="act">${esc(a.act)}</div>${a.extra ? `<div class="mute">${esc(a.extra)}</div>` : ''}
-            <div class="chips">${a.c.map(chip).join('')}<span class="mute">${dur(a.time)} · rentable en ${dur(a.pay)}</span></div></div>`;
-          planHtml = pl.slice(1).map((x, i) => `<div class="pl"><span class="rk">${i + 2}</span><span class="mute">${x.start <= 0.0001 ? 'prêt' : clock(x.start)}</span><span>${esc(x.act)}${x.extra ? `<div class="mute" style="font-size:11px">${esc(x.extra)}</div>` : ''}</span><span class="n">${dur(x.pay)}</span></div>`).join('');
+          const cls = a.urgent ? 'urg' : ready ? '' : 'wait';
+          main = `<div class="oc-main ${cls}"><div class="oc-pn">${esc(p.name)} <span>[${esc(p.coords || '')}]</span></div>
+            <div style="display:flex;gap:10px;margin-top:8px;align-items:flex-start">${thumb(techOf(a), LVL(a.act), 60)}
+            <div style="flex:1;min-width:0"><span class="oc-tag ${a.research ? 't-r' : 't-b'}">${a.research ? 'R' : 'B'}</span> <span class="oc-tag ${a.urgent ? 't-urg' : ready ? 't-now' : 't-wait'}">${a.urgent ? 'Urgent' : ready ? 'Maintenant' : 'À ' + clock(a.start)}</span>
+            <div class="oc-name">${esc(nameOf(a))}</div>${a.extra ? `<div class="mute" style="font-size:11px">${esc(a.extra)}</div>` : ''}${!ready ? `<div class="mute" style="font-size:11px">dans ${dur(a.start)}</div>` : ''}</div></div>
+            <div class="chips" style="margin-top:8px">${a.c.map(chip).join('')}<span class="mute">${dur(a.time)} · rentable en ${dur(a.pay)}</span></div>
+            ${S.why ? `<div class="mute" style="font-size:11px;margin-top:6px">Gain : +${kf(a.gain * 24)} éq. métal par jour. C'est l'action qui se rentabilise le plus tôt en comptant l'attente des ressources${a.extra ? ', avec ce qu’il faut en plus pour l’énergie ou les hangars' : ''}.</div>` : ''}
+            <div class="oc-btns"><a class="oc-go" data-a="goto" data-t="${esc(techOf(a) || '')}" href="${esc(goHref(a))}">Aller au bâtiment</a><button class="oc-why" data-a="why">${S.why ? 'Masquer' : 'Pourquoi ?'}</button></div></div>`;
+          const filt = S.filter || 'all';
+          const rows = pl.slice(1).map((x, i) => ({ x, n: i + 2 })).filter(o => filt === 'all' || (filt === 'r' ? o.x.research : !o.x.research));
+          const cntB = pl.filter(x => !x.research).length, cntR = pl.filter(x => x.research).length;
+          const T = D.timers || {}, lfb = T['lfbuilding:' + pid], lfr = T.lfresearch;
+          const st2 = t => t && t.end > Date.now() ? '🔨 ' + clock((t.end - Date.now()) / 36e5) : 'libre';
+          planHtml = `<div class="oc-chips" style="margin-bottom:6px"><button class="oc-chip${filt === 'all' ? ' on' : ''}" data-a="filter" data-f="all">Tout</button><button class="oc-chip${filt === 'b' ? ' on' : ''}" data-a="filter" data-f="b"><span class="oc-tag t-b">B</span> ${cntB}</button><button class="oc-chip${filt === 'r' ? ' on' : ''}" data-a="filter" data-f="r"><span class="oc-tag t-r">R</span> ${cntR}</button><span class="oc-chip" title="File des bâtiments de forme de vie"><span class="oc-tag t-bfv">BFV</span> ${st2(lfb)}</span><span class="oc-chip" title="File des recherches de forme de vie"><span class="oc-tag t-rfv">RFV</span> ${st2(lfr)}</span></div>
+            <div class="oc-list">${rows.map(o => `<div class="oc-row"><span class="oc-n">${o.n}</span>${thumb(techOf(o.x), LVL(o.x.act), 42)}<div style="flex:1;min-width:0"><div style="font-size:12px;color:#e9eef3">${esc(nameOf(o.x))}</div><div class="mute" style="font-size:11px">${esc(o.x.extra || 'rentable en ' + dur(o.x.pay))}</div></div><div class="oc-rt"><div>${o.x.start <= 0.0001 ? 'prêt' : clock(o.x.start)}</div><div class="mute">${dur(o.x.pay)}</div></div></div>`).join('') || '<div class="mute" style="padding:6px">Rien dans ce filtre.</div>'}</div>`;
           alerts = advice(p, a, ready);
           notifyReady(p, a, ready);
         }
@@ -643,7 +714,7 @@
         <button class="bt" data-a="badges">${S.badges === false ? 'Repères : non' : 'Repères : oui'}</button>
         <button class="bt" data-a="compact">${S.compact ? 'Mode compact : oui' : 'Mode compact : non'}</button>
         <button class="bt" data-a="copy">Copier pour le site</button></div><div class="mute" data-msg style="margin-top:4px"></div>
-        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v2.3</div>
+        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v2.4</div>
         ${P.calib ? `<div class="mute" style="font-size:11px">Calibrage : M ×${P.calib[0].toFixed(2)} · C ×${P.calib[1].toFixed(2)} · D ×${P.calib[2].toFixed(2)}</div>` : '<div class="mute" style="font-size:11px">Ouvre « Paramétrage de la production » pour caler les calculs sur ta production réelle.</div>'}
       </details></div>`;
     const sel = box.querySelector('[data-k=cls]'); if (sel) sel.value = S.cls;
@@ -677,6 +748,14 @@
     if (act === 'side') { S.side = S.side === 'left' ? 'right' : 'left'; save(); safeRender(); return; }
     if (act === 'badges') { S.badges = S.badges === false; save(); safeRender(); return; }
     if (act === 'compact') { S.compact = !S.compact; save(); safeRender(); return; }
+    if (act === 'why') { S.why = !S.why; save(); safeRender(); return; }
+    if (act === 'filter') { S.filter = e.target.closest('[data-f]').dataset.f; save(); safeRender(); return; }
+    if (act === 'goto') {
+      // bâtiment déjà affiché sur cette page : on le montre au lieu de recharger
+      const li = document.querySelector(`[data-technology="${e.target.closest('[data-t]').dataset.t}"]`);
+      if (li) { e.preventDefault(); li.scrollIntoView({ behavior: 'smooth', block: 'center' }); li.animate([{ outline: '4px solid #5fbf3f' }, { outline: '4px solid transparent' }], { duration: 1200, iterations: 2 }); }
+      return;
+    }
     if (e.target.dataset.a === 'sound') { S.sound = S.sound === false; save(); if (S.sound) beep(); safeRender(); return; }
     if (e.target.dataset.a === 'copy') {
       const data = JSON.stringify({ ...exportData(D), cur: 'p' + pid });
