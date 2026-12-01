@@ -91,6 +91,7 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#1a0d06}
         <div class="scroll"><table class="tl" id="plan"><thead><tr><th>Lancer</th><th>Action</th><th class="n">Fin</th><th class="n">Coût</th><th class="n">Gain/j</th><th class="n">Rentable en</th></tr></thead><tbody></tbody></table></div>
         <p class="small" style="margin:8px 0 0">Calculé avec tes stocks actuels, ta production et tes arrivages. À chaque étape, l'outil choisit l'action qui sera rentabilisée le plus tôt, attente comprise. Une construction à la fois par planète, une recherche à la fois.</p>
       </div>
+      <div class="card"><h2>Progression de ta production</h2><div id="hist"></div></div>
     </section>
 
     <section class="view" id="v-resources">
@@ -401,7 +402,35 @@ function renderArr(){
 function renderPlanets(){
   $('plist').innerHTML=S.planets.map(p=>{const e=energy(p);return `<button class="pl${p.id===cur().id?' on':''}" data-p="${esc(p.id)}">${esc(p.name)}<small>${esc(p.coords||'—')}${e.net<0?' · <span class="warn">énergie</span>':''}</small></button>`}).join('');
 }
-function renderAll(){absorbArrivals();renderRes();renderPlanets();renderOverview();renderBuild();renderResearch();renderArr();$('io').value=JSON.stringify({settings:S.settings,planets:S.planets,cur:S.cur})}
+// historique : un point par jour (production totale en éq. métal par heure)
+function recordHistory(){
+  const real=S.planets.filter(p=>!S.sample);if(!real.length)return;
+  let m=0,c=0,d=0;real.forEach(p=>{const x=prodOf(p);m+=x.m;c+=x.c;d+=Math.max(0,x.d)});
+  const day=new Date().toLocaleDateString('sv-SE'),pt={d:day,v:Math.round(mse(m,c,d)),m:Math.round(m),c:Math.round(c),de:Math.round(d),n:real.length};
+  S.history=S.history||[];const last=S.history[S.history.length-1];
+  if(last&&last.d===day){if(last.v===pt.v&&last.n===pt.n)return;S.history[S.history.length-1]=pt}else S.history.push(pt);
+  if(S.history.length>180)S.history=S.history.slice(-180);save();
+}
+let histObs=null;
+function renderHistory(){
+  const el=$('hist');if(!el)return;const H=S.history||[];
+  if(H.length<2){el.innerHTML=`<p class="small" style="margin:0">${H.length?'Premier point enregistré aujourd’hui ('+kf(H[0].v)+' éq. métal/h). La courbe apparaîtra dès demain.':'La courbe démarre dès que tes vraies données sont saisies ou synchronisées.'}</p>`;return}
+  const first=H[0],last=H[H.length-1],wk=H.find(x=>(new Date(last.d)-new Date(x.d))/864e5<=7)||first;
+  const pct=(a,b)=>{if(!b.v)return '—';const v=(a.v/b.v-1)*100;return (v>=0?'+':'−')+Math.abs(v).toLocaleString('fr-FR',{maximumFractionDigits:0})+' %'};
+  el.innerHTML=`<div class="costs" style="margin-bottom:8px"><span>Aujourd’hui : <b style="color:var(--ink)">${kf(last.v)}</b> éq. métal/h</span><span>7 jours : <b class="go">${pct(last,wk)}</b></span><span>Depuis le ${new Date(first.d).toLocaleDateString('fr-FR')} : <b class="go">${pct(last,first)}</b></span></div><div class="fig" style="position:relative;height:160px"><svg id="histSvg" style="position:absolute;inset:0;width:100%;height:100%" role="img" aria-label="Production par jour"></svg></div>`;
+  const svg=$('histSvg');
+  const draw=()=>{const W=svg.clientWidth,Hh=svg.clientHeight;if(!W)return;const pad=[8,8,22,44],mx=Math.max(...H.map(x=>x.v))*1.1||1;
+    const X=i=>pad[3]+(W-pad[1]-pad[3])*i/(H.length-1),Y=v=>pad[0]+(Hh-pad[0]-pad[2])*(1-v/mx);
+    const pts=H.map((x,i)=>X(i).toFixed(1)+','+Y(x.v).toFixed(1)).join(' ');
+    const ticks=[0,.5,1].map(f=>`<text x="${pad[3]-6}" y="${Y(mx*f/1.1)+4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${kf(mx*f/1.1)}</text><line x1="${pad[3]}" x2="${W-pad[1]}" y1="${Y(mx*f/1.1)}" y2="${Y(mx*f/1.1)}" stroke="currentColor" opacity=".12"/>`).join('');
+    const lab=W>520?[0,H.length-1]:[H.length-1];
+    svg.innerHTML=ticks+`<polygon points="${X(0)},${Y(0)} ${pts} ${X(H.length-1)},${Y(0)}" fill="var(--acc)" opacity=".12"/><polyline points="${pts}" fill="none" stroke="var(--acc)" stroke-width="2.5"/>`+
+      H.map((x,i)=>`<circle cx="${X(i)}" cy="${Y(x.v)}" r="3" fill="var(--acc)"><title>${new Date(x.d).toLocaleDateString('fr-FR')} : ${kf(x.v)} éq. métal/h</title></circle>`).join('')+
+      lab.map(i=>`<text x="${X(i)}" y="${Hh-6}" text-anchor="${i?'end':'start'}" font-size="11" fill="currentColor" opacity=".6">${new Date(H[i].d).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})}</text>`).join('');
+    svg.style.color='var(--mute)'};
+  if(histObs)histObs.disconnect();histObs=new ResizeObserver(draw);histObs.observe(svg);draw();
+}
+function renderAll(){recordHistory();setTimeout(renderHistory,0);absorbArrivals();renderRes();renderPlanets();renderOverview();renderBuild();renderResearch();renderArr();$('io').value=JSON.stringify({settings:S.settings,planets:S.planets,cur:S.cur})}
 const touched=()=>{S.sample=false;save();queueFs()};
 
 // ---- événements ----
@@ -449,10 +478,11 @@ const say=t=>{$('msg').textContent=t;setTimeout(()=>{$('msg').textContent=''},40
 $('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('io').value);say('Code copié.')}catch(e){$('io').select();say('Sélectionne le texte et copie-le.')}});
 function loadData(d){
   if(!d||!d.settings||!Array.isArray(d.planets)||!d.planets.length)throw 0;
-  S={settings:{...sample().settings,...d.settings},planets:d.planets.map((p,i)=>({...blank('Planète',i),...p,id:String(p.id||'p'+i).replace(/[^\w-]/g,'')})),sample:false};
+  const hist=Array.isArray(d.history)?d.history.filter(x=>x&&/^\d{4}-\d\d-\d\d$/.test(x.d)&&Number.isFinite(x.v)).slice(-180):(S.history||[]);
+  S={settings:{...sample().settings,...d.settings},planets:d.planets.map((p,i)=>({...blank('Planète',i),...p,id:String(p.id||'p'+i).replace(/[^\w-]/g,'')})),sample:false,history:hist};
   S.cur=S.planets.some(p=>p.id===d.cur)?d.cur:S.planets[0].id;save();renderAll();
 }
-const dataStr=()=>JSON.stringify({app:'ogameconseil',savedAt:new Date().toISOString(),settings:S.settings,planets:S.planets,cur:S.cur},null,1);
+const dataStr=()=>JSON.stringify({app:'ogameconseil',savedAt:new Date().toISOString(),settings:S.settings,planets:S.planets,cur:S.cur,history:S.history||[]},null,1);
 $('imp').addEventListener('click',()=>{try{loadData(JSON.parse($('io').value));say('Données importées.')}catch(e){say('Code invalide : vérifie que tu as tout collé.')}});
 $('dl').addEventListener('click',()=>{const u=URL.createObjectURL(new Blob([dataStr()],{type:'application/json'})),a=document.createElement('a');
   a.href=u;a.download='ogameconseil-sauvegarde.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);say('Fichier téléchargé : range-le dans ton dossier Google Drive.')});

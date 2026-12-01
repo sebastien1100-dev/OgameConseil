@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         OGame Conseil
 // @namespace    https://sebastien1100-dev.github.io/OgameConseil/
-// @version      2.2.1
+// @version      2.3.0
 // @description  Lit les pages OGame que tu affiches, montre la prochaine construction la plus rentable et envoie les données au site OGame Conseil. Lecture et affichage uniquement : aucun clic, aucune requête au jeu.
 // @author       sebastien1100-dev
 // @match        https://*.ogame.gameforge.com/game/index.php*
@@ -266,36 +266,63 @@
     out.forEach(o => { o.pay = mse(...o.c) / o.gain; });
     return out;
   };
-  const tReach = (s, pr, arr, cost) => {
-    if (s >= cost) return 0; let acc = 0;
-    for (const a of arr) { if (pr > 0) { const t = (cost - s - acc) / pr; if (t <= a.t) return t; } acc += a.v; if (s + Math.max(0, pr) * a.t + acc >= cost) return a.t; }
-    return pr > 0 ? (cost - s - acc) / pr : Infinity;
+  // temps pour atteindre un coût : la production s'arrête au plafond du hangar, les arrivages s'ajoutent
+  const capsOf = x => [capOf(x.sm), capOf(x.sc), capOf(x.sd)];
+  const tReach = (s, pr, arr, cost, cap = Infinity) => {
+    if (s >= cost) return 0;
+    let acc = 0, t0 = 0;
+    const segs = [...arr, { t: Infinity, v: 0 }];
+    for (const a of segs) {
+      const need = cost - acc;
+      if (need <= s) return t0;
+      if (pr > 0 && need <= Math.max(s, cap)) { const t = (need - s) / pr; if (t <= a.t) return Math.max(t, t0); }
+      acc += a.v; t0 = a.t;
+    }
+    return Infinity;
   };
   const plan = (p0, steps = 5) => {
     let p = { ...p0 }, pl = S.plasma, now = 0;
     // file de construction occupée dans le jeu : on attend la fin du chantier en cours
     const T = D.timers || {}, left = t => t && t.end > Date.now() ? (t.end - Date.now()) / 36e5 : 0;
     let bFree = left(T['building:' + (p0._id || pid)]), rFree = left(T.research);
-    let st = [p0.stock.m, p0.stock.c, p0.stock.d];
-    const h0 = (Date.now() - p0.stockAt) / 36e5, pr0 = prodOf(p0);
-    st = st.map((v, i) => v + Math.max(0, pr0[i]) * Math.max(0, h0));
+    let st = stockNowS(p0);
     const arrs = (p0.arr || []).map(a => ({ t: (a.at - Date.now()) / 36e5, v: [a.m, a.c, a.d] })).filter(a => a.t > 0).sort((a, b) => a.t - b.t);
+    const r = ratio(), val = [1, r[0] / r[1], r[0] / r[2]];
+    const SK = ['sm', 'sc', 'sd'];
     const res = [];
     for (let i = 0; i < steps; i++) {
-      const pr = prodOf(p, pl); let best = null;
+      const pr = prodOf(p, pl), cap = capsOf(p); let best = null;
       const ar = k => arrs.filter(a => a.t > now).map(a => ({ t: a.t - now, v: a.v[k] }));
       for (const c of candidates(p, pl)) {
-        const wait = Math.max(...[0, 1, 2].map(k => tReach(st[k], pr[k], ar(k), c.c[k]))); if (!isFinite(wait)) continue;
+        const cc = capsOf(c.q); // hangars agrandis par l'action elle-même
+        const wait = Math.max(...[0, 1, 2].map(k => tReach(st[k], pr[k], ar(k), c.c[k], Math.max(cap[k], cc[k])))); if (!isFinite(wait)) continue;
         const start = Math.max(now + wait, c.research ? rFree : bFree), score = (c.urgent ? -1e9 : 0) + start + c.pay;
         if (!best || score < best.score) best = { ...c, start, score };
       }
       if (!best) break;
-      st = st.map((v, k) => v + Math.max(0, pr[k]) * (best.start - now) + arrs.filter(a => a.t > now && a.t <= best.start).reduce((t, a) => t + a.v[k], 0) - best.c[k]); now = best.start;
+      // hangar plein avant la prochaine action : l'agrandir d'abord si la production perdue le justifie
+      if (!best.urgent && !best.research) {
+        const s0 = Math.max(now, bFree); let alt = null;
+        [0, 1, 2].forEach(k => {
+          if (pr[k] <= 0) return;
+          const tf = st[k] >= cap[k] ? 0 : (cap[k] - st[k]) / pr[k], lost = Math.max(0, best.start - now - tf) * pr[k] * val[k];
+          const c = COST[SK[k]](p[SK[k]]), cv = mse(...c);
+          if (lost > cv * 0.3 && [0, 1, 2].every(j => st[j] >= c[j]) && (!alt || lost > alt.lost)) {
+            const t = bTime(c, p);
+            alt = { kind: 'b', key: SK[k], act: NAME[SK[k]] + ' ' + (p[SK[k]] + 1), extra: `évite de perdre ${kf(lost)} éq. métal de production`, c, gain: pr[k] * val[k], time: t, q: { ...p, [SK[k]]: p[SK[k]] + 1 }, start: s0, pay: cv / (pr[k] * val[k]), lost };
+          }
+        });
+        if (alt && alt.start <= best.start) best = alt;
+      }
+      const dt = best.start - now;
+      st = st.map((v, k) => (v >= cap[k] ? v : Math.min(cap[k], v + Math.max(0, pr[k]) * dt)) + arrs.filter(a => a.t > now && a.t <= best.start).reduce((t, a) => t + a.v[k], 0) - best.c[k]);
+      now = best.start;
       if (best.research) { rFree = now + best.time; pl++; } else { bFree = now + best.time; p = { ...best.q }; }
       res.push(best);
     }
     return res;
   };
+
 
   // ---------- affichage ----------
   const fmt = n => Math.round(n).toLocaleString('fr-FR');
@@ -616,7 +643,7 @@
         <button class="bt" data-a="badges">${S.badges === false ? 'Repères : non' : 'Repères : oui'}</button>
         <button class="bt" data-a="compact">${S.compact ? 'Mode compact : oui' : 'Mode compact : non'}</button>
         <button class="bt" data-a="copy">Copier pour le site</button></div><div class="mute" data-msg style="margin-top:4px"></div>
-        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v2.2.1</div>
+        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v2.3</div>
         ${P.calib ? `<div class="mute" style="font-size:11px">Calibrage : M ×${P.calib[0].toFixed(2)} · C ×${P.calib[1].toFixed(2)} · D ×${P.calib[2].toFixed(2)}</div>` : '<div class="mute" style="font-size:11px">Ouvre « Paramétrage de la production » pour caler les calculs sur ta production réelle.</div>'}
       </details></div>`;
     const sel = box.querySelector('[data-k=cls]'); if (sel) sel.value = S.cls;

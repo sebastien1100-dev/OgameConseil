@@ -7,6 +7,7 @@ Il ne fait que conseiller : toutes les actions se font à la main dans le jeu, c
 - Barre de ressources en direct (stocks qui montent selon la production, plafond des hangars, énergie)
 - Plan optimal : les 8 prochaines actions avec l'heure de lancement, selon les stocks, la production et les arrivages
 - Pages Ressources, Installations, Recherche et Arrivages, plusieurs planètes
+- Courbe de progression de la production, jour après jour
 - Sauvegarde dans le navigateur, et code d'export / import pour passer d'un appareil à l'autre
 
 ## Mise en ligne avec GitHub Pages
@@ -34,6 +35,7 @@ Ce qu'il apporte en plus :
 - barre de ressources enrichie (production par heure, temps avant hangar plein), état dans le titre de l'onglet
 - résumé de l'empire dans le panneau et mode compact (optionnel)
 - déconnexion et défense : ressources exposées au retour, transporteurs nécessaires pour un fleetsave, défense conseillée contre les raids (calculs uniquement)
+- plan qui tient compte du plafond des hangars et propose de les agrandir quand la production perdue le justifie
 - fiche ouverte : coût lu dans le jeu, converti en temps de production, et rentabilité si la description annonce un bonus de production (formes de vie comprises)
 
 **Lecture et affichage uniquement** : le script ne clique sur rien, ne remplit aucun formulaire et n'envoie aucune requête au serveur du jeu.
