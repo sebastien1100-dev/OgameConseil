@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         OGame Conseil
 // @namespace    https://sebastien1100-dev.github.io/OgameConseil/
-// @version      2.1.1
+// @version      2.2.0
 // @description  Lit les pages OGame que tu affiches, montre la prochaine construction la plus rentable et envoie les données au site OGame Conseil. Lecture et affichage uniquement : aucun clic, aucune requête au jeu.
 // @author       sebastien1100-dev
 // @match        https://*.ogame.gameforge.com/game/index.php*
@@ -26,6 +26,7 @@
   const D = load();
   const save = () => GM_setValue(KEY, D);
   const S = D.settings;
+  ['astro', 'computer', 'plasma', 'energyTech', 'hyper'].forEach(k => { if (S[k] > 40) delete S[k]; });
 
   // export au format du site OGame Conseil
   const exportData = d => {
@@ -97,9 +98,11 @@
   document.querySelectorAll('[data-technology]').forEach(li => {
     const id = Number(li.getAttribute('data-technology'));
     if (!(id in IDS) && !(id in RES)) return;
-    const el = li.querySelector('.level[data-value], .amount[data-value], [data-value]');
+    // niveau affiché sur la tuile (pas les coûts, qui ont aussi un data-value)
+    const el = li.querySelector('.level[data-value], .amount[data-value]');
     const v = el ? Number(el.getAttribute('data-value')) : intOf(li.querySelector('.level, .amount')?.textContent);
-    if (v == null || isNaN(v)) return;
+    if (v == null || isNaN(v) || v < 0) return;
+    if (id in RES && v > 40) return; // valeur incohérente pour une recherche : ignorée
     if (id in IDS) P[IDS[id]] = v; else S[RES[id]] = v;
     DIAG.lv++;
   });
@@ -390,7 +393,7 @@
     if (p.robot < 10 && nextMine > 0.5) out.push(`Tes mines prennent ${dur(nextMine)} à construire : monte l’<b>usine de robots</b> (niveau ${p.robot + 1}), chaque niveau accélère toutes les constructions.`);
     if (p.robot >= 10 && (S.computer || 0) >= 10 && !p.nanite) out.push('Usine de <b>nanites</b> débloquée : elle divise par 2 les temps de construction à chaque niveau.');
     if (S.astro != null) {
-      const maxPl = S.astro ? Math.ceil(S.astro / 2) + 1 : 1, nb = S.nbPlanets || 1;
+      const maxPl = Math.min(15, S.astro ? Math.ceil(S.astro / 2) + 1 : 1), nb = S.nbPlanets || 1;
       if (nb < maxPl) out.push(`<span class="go">Colonisation</span> : ${maxPl - nb} emplacement${maxPl - nb > 1 ? 's' : ''} libre${maxPl - nb > 1 ? 's' : ''} pour une nouvelle planète (positions 7 à 9 pour la taille).`);
       else if (Math.max(p.mm, p.cm) >= 12) out.push(`Pour coloniser, monte <b>Astrophysique</b> au niveau ${S.astro % 2 ? S.astro + 2 : S.astro + 1} : une colonie rapporte souvent plus qu’un niveau de mine.`);
     }
@@ -497,6 +500,50 @@
       ${lines.map(t => `<div class="al">${t}</div>`).join('')}</div></details>`;
   }
 
+  // ---------- fiche ouverte (bâtiment, recherche, forme de vie) : coût et bonus lus dans le jeu ----------
+  function openDetail() {
+    let box2 = document.querySelector('#technologydetails, .technologydetails, #technologydetails_wrapper');
+    if (!box2 || !/N[ée]cessaire pour le niveau/i.test(box2.textContent)) {
+      box2 = [...document.querySelectorAll('div')].filter(d => !d.closest('#ogc') && /N[ée]cessaire pour le niveau\s*\d+/i.test(d.textContent)).sort((a, b) => a.textContent.length - b.textContent.length)[0];
+      // remonter jusqu'au bloc qui contient aussi le titre et la description
+      while (box2 && box2.parentElement && !/Niveau\s*\d+/.test(box2.textContent.replace(/N[ée]cessaire pour le niveau\s*\d+/i, ''))) box2 = box2.parentElement;
+    }
+    if (!box2) return null;
+    const txt = box2.innerText || box2.textContent;
+    const lvl = intOf((txt.match(/N[ée]cessaire pour le niveau\s*(\d+)/i) || [])[1]);
+    const name = (box2.querySelector('h3, h2, .title, [class*="title"]')?.textContent || txt.split('\n').find(l => l.trim()) || '').replace(/Niveau\s*\d+/i, '').trim().slice(0, 60);
+    // coûts : éléments marqués métal / cristal / deutérium / énergie
+    const cost = [0, 0, 0]; let energy = 0, found = false;
+    box2.querySelectorAll('[class*="metal"], [class*="crystal"], [class*="deuterium"], [class*="energy"]').forEach(e => {
+      const c = e.className, v = Number(e.getAttribute('data-value')) || intOf(e.getAttribute('title')) || intOf(e.textContent); if (!v) return;
+      if (/metal/.test(c)) cost[0] = Math.max(cost[0], v); else if (/crystal/.test(c)) cost[1] = Math.max(cost[1], v);
+      else if (/deuterium/.test(c)) cost[2] = Math.max(cost[2], v); else if (/energy/.test(c)) energy = Math.max(energy, v);
+      found = true;
+    });
+    // bonus de production dans la description : « … production de métal … 1,5 % »
+    let bonus = null;
+    const m = txt.match(/production[^.%]{0,60}?(m[ée]tal|cristal|deut[ée]rium|ressources)[^%]{0,40}?(\d+(?:[.,]\d+)?)\s*%/i) || txt.match(/(\d+(?:[.,]\d+)?)\s*%[^.]{0,40}?production[^.]{0,30}?(m[ée]tal|cristal|deut[ée]rium|ressources)/i);
+    if (m) { const pct = parseFloat((/\d/.test(m[2]) ? m[2] : m[1]).replace(',', '.')), res = (/\d/.test(m[2]) ? m[1] : m[2]).toLowerCase(); bonus = { pct, res }; }
+    return { name, lvl, cost, energy, found, bonus };
+  }
+  function detailSection(p) {
+    const d = openDetail(); if (!d || !d.lvl) return '';
+    const pr = prodOf(p), hourV = mse(...pr.map(v => Math.max(0, v))), cV = mse(...d.cost);
+    const lines = [];
+    if (d.found) lines.push(`Coût : ${kf(d.cost[0])} M · ${kf(d.cost[1])} C · ${kf(d.cost[2])} D${d.energy ? ' · ' + kf(d.energy) + ' énergie' : ''} = <b>${hourV > 0 ? dur(cV / hourV) : '—'}</b> de production.`);
+    else lines.push('<span class="mute">Je n’arrive pas à lire le coût sur cette fiche : envoie une capture à Claude.</span>');
+    if (d.bonus) {
+      const i = /m[ée]tal/.test(d.bonus.res) ? [0] : /cristal/.test(d.bonus.res) ? [1] : /deut/.test(d.bonus.res) ? [2] : [0, 1, 2];
+      const gain = mse(...[0, 1, 2].map(k => i.includes(k) ? Math.max(0, pr[k]) * d.bonus.pct / 100 : 0));
+      if (gain > 0 && d.found) lines.push(`Bonus lu : +${d.bonus.pct} % ${esc(d.bonus.res)} → +${kf(gain * 24)} éq. métal/jour, <b>rentable en ${dur(cV / gain)}</b> (une mine se rentabilise ici en ${dur(Math.min(...['mm', 'cm', 'dm'].map(k => mse(...COST[k](p[k])) / Math.max(1e-9, pm({ ...p, [k]: p[k] + 1 }) - pm(p)))))}).`);
+    } else if (d.found) {
+      lines.push('Pas de bonus de production direct : ce bâtiment sert à la population, à la nourriture ou à débloquer d’autres éléments.');
+      if (hourV > 0 && cV < hourV) lines.push('<span class="go">Quasi gratuit</span> (moins d’une heure de production) : construis-le quand sa file est libre.');
+    }
+    if (/component=lf/.test(location.search)) lines.push('<span class="mute">Les formes de vie ont leur propre file de construction : elles ne retardent pas tes mines.</span>');
+    return `<div class="sec"><h4>Fiche ouverte · ${esc(d.name || 'élément')} niveau ${d.lvl}</h4>${lines.map(t => `<div class="al">${t}</div>`).join('')}</div>`;
+  }
+
   function tabTitle(a) {
     let pre = '';
     if (a) pre = a.start <= 0.0001 ? '✓ Prêt · ' : '⏳ ' + dur(a.start) + ' · ';
@@ -556,6 +603,7 @@
       (planHtml ? `<div class="sec"><h4>Ensuite</h4>${planHtml}</div>` : '') +
       (alerts.length ? `<div class="sec"><h4>Conseils et alertes</h4>${alerts.map(t => `<div class="al">${t}</div>`).join('')}</div>` : '') +
       (tm.length || nA.length ? `<div class="sec">${tm.length ? `<h4>En cours</h4>${tm.map(t => `<div class="al">${esc((t.planet ? t.planet + ' · ' : '') + t.what)} <span class="mute">→ ${clock((t.end - Date.now()) / 36e5)}</span></div>`).join('')}` : ''}${nA.length ? `<h4 style="margin-top:6px">Arrivages</h4>${nA.map(x => `<div class="al">${clock((x.at - Date.now()) / 36e5)} <span class="mute">· ${kf(x.m)} M · ${kf(x.c)} C · ${kf(x.d)} D</span></div>`).join('')}` : ''}</div>` : '') +
+      (complete(p) ? detailSection(p) : '') +
       (complete(p) ? `<div class="sec">${awaySection(p, pl[0])}</div>` : '') +
       (emp ? `<div class="sec">${emp}</div>` : '') +
       `<div class="sec"><details${isOpen('set', false) ? ' open' : ''} data-d="set"><summary>Réglages</summary><div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
@@ -566,7 +614,7 @@
         <button class="bt" data-a="badges">${S.badges === false ? 'Repères : non' : 'Repères : oui'}</button>
         <button class="bt" data-a="compact">${S.compact ? 'Mode compact : oui' : 'Mode compact : non'}</button>
         <button class="bt" data-a="copy">Copier pour le site</button></div><div class="mute" data-msg style="margin-top:4px"></div>
-        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v2.1.1</div>
+        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v2.2</div>
         ${P.calib ? `<div class="mute" style="font-size:11px">Calibrage : M ×${P.calib[0].toFixed(2)} · C ×${P.calib[1].toFixed(2)} · D ×${P.calib[2].toFixed(2)}</div>` : '<div class="mute" style="font-size:11px">Ouvre « Paramétrage de la production » pour caler les calculs sur ta production réelle.</div>'}
       </details></div>`;
     const sel = box.querySelector('[data-k=cls]'); if (sel) sel.value = S.cls;
@@ -630,7 +678,9 @@
     if (ch) { save(); safeRender(); }
   }
   let ssT = null;
-  const evObs = new MutationObserver(recs => { clearTimeout(ssT); ssT = setTimeout(readServerSettings, 400); });
+  let lastDetail = '';
+  const detailSig = () => { const d = document.querySelector('#technologydetails, .technologydetails'); const t = d ? d.textContent : ''; const m = t.match(/N[ée]cessaire pour le niveau\s*\d+/i); return m ? (t.slice(0, 80) + m[0]) : (/N[ée]cessaire pour le niveau/i.test(document.body.innerText) ? 'x' + (document.body.innerText.match(/N[ée]cessaire pour le niveau\s*\d+/i) || [''])[0] : ''); };
+  const evObs = new MutationObserver(recs => { clearTimeout(ssT); ssT = setTimeout(() => { readServerSettings(); const sg = detailSig(); if (sg !== lastDetail) { lastDetail = sg; safeRender(); } }, 400); });
   evObs.observe(document.body, { childList: true, subtree: true });
   const evObs2 = new MutationObserver(recs => { if (recs.every(r => mine(r.target) || [...r.addedNodes, ...r.removedNodes].every(mine))) return; clearTimeout(evT); evT = setTimeout(() => { if (readEvents()) safeRender(); }, 500); });
   evObs2.observe(document.body, { childList: true, subtree: true });
