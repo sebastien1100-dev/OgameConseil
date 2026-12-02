@@ -36,6 +36,7 @@ Ce qu'il apporte en plus :
 - résumé de l'empire dans le panneau et mode compact (optionnel)
 - déconnexion et défense : ressources exposées au retour, transporteurs nécessaires pour un fleetsave, défense conseillée contre les raids (calculs uniquement)
 - plan qui tient compte du plafond des hangars et propose de les agrandir quand la production perdue le justifie
+- défense planifiée : objectif = butin possible pendant l'absence, part de la production réservée (20 % par défaut), repères « D +15 » sur la page Défense
 - fiche ouverte : coût lu dans le jeu, converti en temps de production, et rentabilité si la description annonce un bonus de production (formes de vie comprises)
 
 **Lecture et affichage uniquement** : le script ne clique sur rien, ne remplit aucun formulaire et n'envoie aucune requête au serveur du jeu.

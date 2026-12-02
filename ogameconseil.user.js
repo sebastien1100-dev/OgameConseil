@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         OGame Conseil
 // @namespace    https://sebastien1100-dev.github.io/OgameConseil/
-// @version      2.5.0
+// @version      2.6.0
 // @description  Lit les pages OGame que tu affiches, montre la prochaine construction la plus rentable et envoie les données au site OGame Conseil. Lecture et affichage uniquement : aucun clic, aucune requête au jeu.
 // @author       sebastien1100-dev
 // @match        https://*.ogame.gameforge.com/game/index.php*
@@ -281,6 +281,7 @@
     return Infinity;
   };
   const plan = (p0, steps = 5) => {
+    const pf = defDeficit(p0) > 0 ? 1 - defShare() : 1; // part de la production gardée pour la défense
     let p = { ...p0 }, pl = S.plasma, now = 0;
     // file de construction occupée dans le jeu : on attend la fin du chantier en cours
     const T = D.timers || {}, left = t => t && t.end > Date.now() ? (t.end - Date.now()) / 36e5 : 0;
@@ -291,7 +292,7 @@
     const SK = ['sm', 'sc', 'sd'];
     const res = [];
     for (let i = 0; i < steps; i++) {
-      const pr = prodOf(p, pl), cap = capsOf(p); let best = null;
+      const pr = prodOf(p, pl).map(v => v > 0 ? v * pf : v), cap = capsOf(p); let best = null;
       const ar = k => arrs.filter(a => a.t > now).map(a => ({ t: a.t - now, v: a.v[k] }));
       for (const c of candidates(p, pl)) {
         const cc = capsOf(c.q); // hangars agrandis par l'action elle-même
@@ -533,6 +534,43 @@
   // ---------- déconnexion : ressources exposées, fleetsave et défense (calculs uniquement) ----------
   const DEF = { d401: ['Lanceur de missiles', [2000, 0, 0]], d402: ['Artillerie laser légère', [1500, 500, 0]], d403: ['Artillerie laser lourde', [6000, 2000, 0]], d404: ['Canon de Gauss', [20000, 15000, 2000]],
     d405: ['Artillerie à ions', [5000, 3000, 0]], d406: ['Lanceur de plasma', [50000, 50000, 30000]], d407: ['Petit bouclier', [10000, 10000, 0]], d408: ['Grand bouclier', [50000, 50000, 0]] };
+  // ---------- défense : objectif = butin possible pendant l'absence choisie ----------
+  const DEFPL = { d401: 'Lanceurs de missiles', d402: 'Artilleries laser légères', d403: 'Artilleries laser lourdes', d404: 'Canons de Gauss', d405: 'Artilleries à ions', d406: 'Lanceurs de plasma', d407: 'Petit bouclier', d408: 'Grand bouclier' };
+  const defShare = () => (S.defShare ?? 20) / 100;
+  const defValue = p => Object.keys(DEF).reduce((t, k) => t + (p[k] || 0) * mse(...DEF[k][1]), 0);
+  function exposure(p, h) {
+    const st0 = stockNowS(p), pr = prodOf(p), cp = [capOf(p.sm), capOf(p.sc), capOf(p.sd)];
+    const ret = st0.map((v, i) => v >= cp[i] ? v : Math.min(cp[i], v + Math.max(0, pr[i]) * h));
+    return { st0, pr, cp, ret, lootV: mse(...ret.map(v => v * 0.5)) };
+  }
+  const defDeficit = p => { const ex = exposure(p, Number(S.away) || 8); return ex.lootV > 5000 ? Math.max(0, ex.lootV - defValue(p)) : 0; };
+  function defensePlan(p, next) {
+    const ex = exposure(p, Number(S.away) || 8), cur = defValue(p), target = ex.lootV;
+    if (target <= 5000 || defShare() === 0) return null;
+    const deficit = Math.max(0, target - cur);
+    const items = [];
+    if (deficit > 0) {
+      const nLM = Math.ceil(deficit * 0.6 / 2000), nLL = Math.ceil(deficit * 0.4 / mse(1500, 500, 0));
+      items.push({ id: 401, key: 'd401', n: nLM, unit: [2000, 0, 0] }, { id: 402, key: 'd402', n: nLL, unit: [1500, 500, 0] });
+      if (!p.d407 && target > 40000) items.push({ id: 407, key: 'd407', n: 1, unit: [10000, 10000, 0] });
+    }
+    // ce qui est possible maintenant, en gardant de quoi lancer la prochaine construction
+    let avail = ex.st0.slice();
+    if (next && next.start <= 0.0001) avail = avail.map((v, i) => v - next.c[i]);
+    items.forEach(it => { let k = 0; while (k < it.n && it.unit.every((u, i) => avail[i] >= u)) { avail = avail.map((v, i) => v - it.unit[i]); k++; } it.now = k; });
+    const rate = defShare() * mse(...ex.pr.map(v => Math.max(0, v)));
+    return { target, cur, deficit, items, eta: deficit > 0 && rate > 0 ? deficit / rate : 0 };
+  }
+  function defenseSection(p, next) {
+    const d = defensePlan(p, next); if (!d) return '';
+    const pct = Math.min(100, d.cur / d.target * 100);
+    const head = `<div class="oc-main ${d.deficit > 0 ? 'wait' : ''}" style="border-left-width:4px"><div style="display:flex;justify-content:space-between;font-size:11px"><span class="mute">Défense / butin possible (${Number(S.away) || 8} h)</span><span>${kf(d.cur)} / ${kf(d.target)}</span></div>
+      <div class="oc-bar" style="height:8px"><i style="height:8px;width:${pct.toFixed(0)}%;background:${d.deficit > 0 ? '#ffb347' : '#5fbf3f'}"></i></div>
+      <div style="font-size:11px;margin-top:6px" class="${d.deficit > 0 ? 'mute' : 'go'}">${d.deficit > 0 ? `Objectif atteint vers ${clock(d.eta)} en y consacrant ${Math.round(defShare() * 100)} % de ta production.` : 'Défense suffisante : un raid te coûterait plus qu’il ne rapporte.'}</div></div>`;
+    const rows = d.items.map(it => `<div class="oc-row">${thumb(it.id, '+' + it.n, 42)}<div style="flex:1;min-width:0"><div style="font-size:12px;color:#e9eef3">${it.n > 1 ? DEFPL[it.key] : DEF[it.key][0]}</div><div class="mute" style="font-size:11px">${kf(it.unit[0] * it.n)} M${it.unit[1] ? ' · ' + kf(it.unit[1] * it.n) + ' C' : ''}</div></div><div class="oc-rt"><div class="${it.now ? 'go' : 'mute'}">${it.now ? it.now + ' maintenant' : 'plus tard'}</div></div></div>`).join('');
+    return `<div class="sec"><h4>Défense <span class="oc-tag" style="background:#7a4a2a;color:#ffe0cc">D</span> <span class="mute" style="font-weight:normal">chantier spatial, en parallèle des bâtiments</span></h4>${head}${rows ? `<div class="oc-list" style="margin-top:6px">${rows}</div>` : ''}</div>`;
+  }
+
   function awaySection(p, next) {
     const h = Number(S.away) || 8, st0 = stockNowS(p), pr = prodOf(p), cp = [capOf(p.sm), capOf(p.sc), capOf(p.sd)];
     const ret = st0.map((v, i) => v >= cp[i] ? v : Math.min(cp[i], v + Math.max(0, pr[i]) * h));
@@ -670,7 +708,7 @@
       ${S.open ? '<button class="ib" data-a="side" title="Changer de côté">⇆</button>' : ''}<button class="ib" data-a="fold" title="${S.open ? 'Replier' : 'Déplier'}">${S.open ? '—' : '▸'}</button></div>`;
     if (!S.open) {
       const pl0 = complete(p) ? plan(p, 8) : [];
-      badges(pl0); tileDetails(); planetList(); resourceBar(); tabTitle(pl0[0]); document.body.classList.toggle('ogc-compact', S.compact === true);
+      badges(pl0); defBadges(pl0); tileDetails(); planetList(); resourceBar(); tabTitle(pl0[0]); document.body.classList.toggle('ogc-compact', S.compact === true);
       box.innerHTML = head; return;
     }
     let main = '', planHtml = '', alerts = [], pl = [];
@@ -704,7 +742,7 @@
         }
       }
     }
-    badges(pl); tileDetails(); planetList(); resourceBar(); tabTitle(pl[0]);
+    badges(pl); defBadges(pl); tileDetails(); planetList(); resourceBar(); tabTitle(pl[0]);
     document.body.classList.toggle('ogc-compact', S.compact === true);
     const emp = empire();
     const tm = Object.values(D.timers || {}).filter(t => t.end > Date.now()).sort((x, y) => x.end - y.end);
@@ -713,6 +751,7 @@
       (planHtml ? `<div class="sec"><h4>Ensuite</h4>${planHtml}</div>` : '') +
       (alerts.length ? `<div class="sec"><h4>Conseils et alertes</h4>${alerts.map(alertCard).join('')}</div>` : '') +
       (tm.length || nA.length ? `<div class="sec">${tm.length ? `<h4>En cours</h4>${tm.map(t => `<div class="al">${esc((t.planet ? t.planet + ' · ' : '') + t.what)} <span class="mute">→ ${clock((t.end - Date.now()) / 36e5)}</span></div>`).join('')}` : ''}${nA.length ? `<h4 style="margin-top:6px">Arrivages</h4>${nA.map(x => `<div class="al">${clock((x.at - Date.now()) / 36e5)} <span class="mute">· ${kf(x.m)} M · ${kf(x.c)} C · ${kf(x.d)} D</span></div>`).join('')}` : ''}</div>` : '') +
+      (complete(p) && p.type !== 'moon' ? defenseSection(p, pl[0]) : '') +
       (complete(p) ? detailSection(p) : '') +
       (complete(p) ? `<div class="sec">${awaySection(p, pl[0])}</div>` : '') +
       (emp ? `<div class="sec">${emp}</div>` : '') +
@@ -722,9 +761,10 @@
         <label class="mute">Recherche x<input data-k="rspeed" type="number" min="1" max="100" style="width:46px"></label>
         <button class="bt" data-a="sound">${S.sound === false ? '🔇 Son coupé' : '🔔 Son activé'}</button>
         <button class="bt" data-a="badges">${S.badges === false ? 'Repères : non' : 'Repères : oui'}</button>
+        <label class="mute">Défense <select data-k="defShare">${[0, 10, 20, 30, 50].map(v => `<option value="${v}"${v === (S.defShare ?? 20) ? ' selected' : ''}>${v} %</option>`).join('')}</select></label>
         <button class="bt" data-a="compact">${S.compact ? 'Mode compact : oui' : 'Mode compact : non'}</button>
         <button class="bt" data-a="copy">Copier pour le site</button></div><div class="mute" data-msg style="margin-top:4px"></div>
-        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v2.5</div>
+        <div class="mute" style="margin-top:6px;font-size:11px">Lu sur cette page : planète ✓ · ressources ${DIAG.res ? '✓' : '✗'} · ${DIAG.lv} niveau${DIAG.lv > 1 ? 'x' : ''} · température ${DIAG.temp ? '✓' : '✗'}${DIAG.real ? ' · production réelle ✓' : ''} · v2.6</div>
         ${P.calib ? `<div class="mute" style="font-size:11px">Calibrage : M ×${P.calib[0].toFixed(2)} · C ×${P.calib[1].toFixed(2)} · D ×${P.calib[2].toFixed(2)}</div>` : '<div class="mute" style="font-size:11px">Ouvre « Paramétrage de la production » pour caler les calculs sur ta production réelle.</div>'}
       </details></div>`;
     const sel = box.querySelector('[data-k=cls]'); if (sel) sel.value = S.cls;
@@ -733,6 +773,16 @@
   }
 
   // repères sur les tuiles des bâtiments : rang dans le plan, disponibilité, rentabilité
+  function defBadges(pl) {
+    const p = D.planets[pid]; if (!complete(p) || S.badges === false) return;
+    const d = defensePlan(p, pl[0]); if (!d) return;
+    d.items.forEach(it => {
+      const li = document.querySelector(`[data-technology="${it.id}"]`); if (!li) return;
+      relPos(li); const b = document.createElement('div'); b.className = 'ogc-badge';
+      b.innerHTML = `<b class="${it.now ? '' : 'w'}">D +${it.n}</b><span>${it.now ? it.now + ' maintenant' : 'plus tard'}</span>`;
+      li.appendChild(b); if (it.now) li.classList.add('ogc-on');
+    });
+  }
   function badges(pl) {
     document.querySelectorAll('.ogc-badge').forEach(e => e.remove());
     document.querySelectorAll('.ogc-on,.ogc-soon').forEach(e => e.classList.remove('ogc-on', 'ogc-soon'));
@@ -776,7 +826,7 @@
   box.addEventListener('toggle', e => { const d = e.target.dataset && e.target.dataset.d; if (d) { S.secs = S.secs || {}; S.secs[d] = e.target.open; save(); } }, true);
   box.addEventListener('change', e => {
     const k = e.target.dataset.k; if (!k) return;
-    S[k] = k === 'speed' || k === 'rspeed' ? Math.max(1, Number(e.target.value) || 1) : k === 'away' ? Number(e.target.value) || 8 : e.target.value; save(); safeRender();
+    S[k] = k === 'speed' || k === 'rspeed' ? Math.max(1, Number(e.target.value) || 1) : k === 'away' ? Number(e.target.value) || 8 : k === 'defShare' ? Number(e.target.value) || 0 : e.target.value; save(); safeRender();
   });
 
   const safeRender = () => { if (box.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return; try { render(); } catch (err) { box.innerHTML = '<div class="b">OGame Conseil · erreur : ' + esc(err && err.message || err) + '</div>'; } };
